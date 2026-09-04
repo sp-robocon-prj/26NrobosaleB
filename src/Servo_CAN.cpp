@@ -111,7 +111,11 @@ void setup() {
   delay(1000);
   pinMode(belcon_pin, OUTPUT);
   digitalWrite(belcon_pin, LOW);
-
+  pinMode(6,OUTPUT);
+  digitalWrite(6,LOW);
+  ledcAttach(6, Hz, 8);
+  ledcWrite(6,127);
+  
   //CAN通信設定
   if (!twai_init()) {
     Serial.println("TWAI init failed at setup");
