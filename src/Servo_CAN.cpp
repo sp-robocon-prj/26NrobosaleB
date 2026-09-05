@@ -111,10 +111,12 @@ void setup() {
   delay(1000);
   pinMode(belcon_pin, OUTPUT);
   digitalWrite(belcon_pin, LOW);
-  pinMode(6,OUTPUT);
-  digitalWrite(6,LOW);
+  ledcAttach(belcon_pin, Hz, 8);
+
+  pinMode(6, OUTPUT);
+  digitalWrite(6, LOW);
   ledcAttach(6, Hz, 8);
-  ledcWrite(6,127);
+  ledcWrite(6, 127);
   
   //CAN通信設定
   if (!twai_init()) {
@@ -171,7 +173,6 @@ void loop() {
     esc.writeMicroseconds(data > 1500 ? 1510 : 1490);
   }
 
-  ledcAttach(belcon_pin, Hz, 8);
   ledcWrite(belcon_pin, belcon);
-  
+  vTaskDelay(pdMS_TO_TICKS(1));
 }

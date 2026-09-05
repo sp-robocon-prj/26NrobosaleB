@@ -186,5 +186,5 @@ void loop() {
   } else {
     Serial.println("通信エラー：配線かVESCの設定を確認してください");
   }
-  delay(1);
+  vTaskDelay(pdMS_TO_TICKS(1));
 }

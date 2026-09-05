@@ -1,4 +1,4 @@
-
+#include <Arduino.h>
 
 int close0 = 127, close1;
 int rjor0 = 127, rjor1, katapa, katapa_souten;
@@ -257,7 +257,7 @@ void loop() {
   Serial.println(rjor1);
   Serial.println(katapa_souten);
   Serial.println(katapa);
-  delay(1);
+  vTaskDelay(pdMS_TO_TICKS(1));
 
 
 

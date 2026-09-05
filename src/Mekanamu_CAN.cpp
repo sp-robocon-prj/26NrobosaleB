@@ -1,5 +1,5 @@
 // mecanum_can_control_serial_debug.ino
-
+#include <Arduino.h>
 #include <Ticker.h>
 #include <stdio.h>
 #include <esp_timer.h> // 追加：実時間計測用
@@ -310,5 +310,5 @@ void loop() {
   }
 
   max_m = 0;
-  delay(1);
+  vTaskDelay(pdMS_TO_TICKS(1));
 }
