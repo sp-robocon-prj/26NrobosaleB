@@ -46,6 +46,7 @@ int64_t msg_CAN_send;
 int CAN_ID = 2;  //0x002(16進数)
 //CAN受信メッセージ格納部分(int64型)
 int64_t msg_CAN_recv;
+static portMUX_TYPE can_data_mux = portMUX_INITIALIZER_UNLOCKED;
 int losttime00 = 0, lostEther = 0;
 
 // TWAI を初期化する関数（再利用用）
@@ -97,7 +98,9 @@ void twai_receive_task(void *arg) {
         Serial.printf("%02X ", rx_msg.data[i]);
       }
       Serial.println();
+      taskENTER_CRITICAL(&can_data_mux);
       memcpy(&msg_CAN_recv, rx_msg.data, 8);
+      taskEXIT_CRITICAL(&can_data_mux);
       Serial.print("Received int64: ");
       Serial.println(msg_CAN_recv);
     }

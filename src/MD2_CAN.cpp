@@ -23,6 +23,7 @@ TaskHandle_t twai_rx_task_handle = NULL;
 //CAN受信メッセージ格納部分(int64_t型)
 int64_t msg_CAN_recv;
 int64_t candata;
+static portMUX_TYPE can_data_mux = portMUX_INITIALIZER_UNLOCKED;
 // TWAI を初期化する関数（再利用用）
 bool twai_init() {
   twai_general_config_t g_config =
@@ -83,12 +84,16 @@ void twai_receive_task(void *arg) {
       }
       Serial.println();
 
+      taskENTER_CRITICAL(&can_data_mux);
       memcpy(&msg_CAN_recv, rx_msg.data, 8);
+      taskEXIT_CRITICAL(&can_data_mux);
       Serial.print("Received int64: ");
       Serial.println(msg_CAN_recv);
     } else {
       Serial.println("No data!");
+      taskENTER_CRITICAL(&can_data_mux);
       msg_CAN_recv = -1;
+      taskEXIT_CRITICAL(&can_data_mux);
     }
   }
 }
@@ -177,7 +182,9 @@ void loop() {
 
   //-------------------------------------------------------------------------
   //CAN受信データ処理部
+  taskENTER_CRITICAL(&can_data_mux);
   candata = msg_CAN_recv;
+  taskEXIT_CRITICAL(&can_data_mux);
   if (candata < 0) {
     close0 = 127;
     rjor0 = 127;

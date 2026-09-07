@@ -23,6 +23,7 @@ TaskHandle_t twai_rx_task_handle = NULL;
 //CAN受信メッセージ格納部分(int64_t型)
 volatile int64_t msgStr;
 int64_t candata;  //保持データ
+static portMUX_TYPE can_data_mux = portMUX_INITIALIZER_UNLOCKED;
 
 // TWAI を初期化する関数（再利用用）
 bool twai_init() {
@@ -84,12 +85,16 @@ void twai_receive_task(void *arg) {
       }
       Serial.println();
 
+      taskENTER_CRITICAL(&can_data_mux);
       memcpy((void *)&msgStr, rx_msg.data, 8);
+      taskEXIT_CRITICAL(&can_data_mux);
       Serial.print("Received int64: ");
       Serial.println(msgStr);
     } else {
       Serial.println("No data!");
+      taskENTER_CRITICAL(&can_data_mux);
       msgStr = -1;
+      taskEXIT_CRITICAL(&can_data_mux);
     }
   }
 }
@@ -169,7 +174,9 @@ void loop() {
   //CAN受信データ処理部
   //随時新しい変数を導入した場合割る位置を変更
   int64_t candata;  //保持データ
+  taskENTER_CRITICAL(&can_data_mux);
   candata = msgStr;
+  taskEXIT_CRITICAL(&can_data_mux);
   if (candata < 0) {
     target_erpm = 0;
   } else if (candata % 10 == 2) {
