@@ -158,6 +158,7 @@ void setup() {
   digitalWrite(M4b, LOW);
 
 
+
   pinMode(STBY, OUTPUT);    //CANレシーバーSTBY
   digitalWrite(STBY, LOW);  //スリープ解除
 
@@ -248,7 +249,6 @@ void loop() {
     ledcAttach(M3b, 800, 8);
     ledcWrite(M3b, katapa_souten);
   } else {
-    ledcDetach(M3b);
     digitalWrite(M3b, LOW);
   }
 
@@ -257,7 +257,6 @@ void loop() {
     ledcAttach(M4a, 800, 8);
     ledcWrite(M4a, katapa);
   } else {
-    ledcDetach(M4a);
     digitalWrite(M4a, LOW);
   }
   Serial.println(close1);
