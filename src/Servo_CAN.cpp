@@ -1,7 +1,7 @@
 int arm = 1500;
 int belcon = 0;
 int data = 0;
-const int belcon_pin = 2;
+const int belcon_pin = 8;
 
 #include <ESP32Servo.h>
 Servo esc;
@@ -9,10 +9,7 @@ Servo esc;
 //------------------------------------------------------
 //CAN通信関連設定
 
-//識別番号
-const int s1 = 7;
-const int s2 = 8;
-//const int s3 = 3;
+
 
 #include "driver/twai.h"  //CANライブラリ
 
@@ -86,10 +83,7 @@ void twai_receive_task(void *arg) {
     // 通常受信
     if (twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK) {
 
-      Serial.print("[Callback] Received bytes: ");
-      for (int i = 0; i < rx_msg.data_length_code; i++) {
-        Serial.printf("%02X ", rx_msg.data[i]);
-      }
+
       Serial.println();
 
       taskENTER_CRITICAL(&can_data_mux);
@@ -109,7 +103,7 @@ void setup() {
   Serial.begin(9600);
 
   esc.setPeriodHertz(50);
-  esc.attach(3);
+  esc.attach(7);
   esc.writeMicroseconds(1500);
   delay(1000);
   pinMode(belcon_pin, OUTPUT);
@@ -150,10 +144,6 @@ void loop() {
   twai_status_info_t st;
   twai_get_status_info(&st);
 
-  Serial.printf("State=%d  TXerr=%d  RXerr=%d\n",
-                st.state,
-                st.tx_error_counter,
-                st.rx_error_counter);
 
 
   //-------------------------------------------------------------------------

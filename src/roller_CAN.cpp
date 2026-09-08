@@ -78,20 +78,12 @@ void twai_receive_task(void *arg) {
 
     // 通常受信
     if (twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK) {
-
-      //Serial.print("[Callback] Received bytes: ");
       for (int i = 0; i < rx_msg.data_length_code; i++) {
-        Serial.printf("%02X ", rx_msg.data[i]);
       }
-      Serial.println();
-
       taskENTER_CRITICAL(&can_data_mux);
       memcpy((void *)&msgStr, rx_msg.data, 8);
       taskEXIT_CRITICAL(&can_data_mux);
-      Serial.print("Received int64: ");
-      Serial.println(msgStr);
     } else {
-      Serial.println("No data!");
       taskENTER_CRITICAL(&can_data_mux);
       msgStr = -1;
       taskEXIT_CRITICAL(&can_data_mux);
@@ -105,8 +97,8 @@ VescUart VESC;
 HardwareSerial VescSerial(1);  // Serial1を使用
 
 // ピン番号の定義
-#define V_RXD 0
-#define V_TXD 7
+#define V_RXD 7
+#define V_TXD 6
 
 void setup() {
   Serial.begin(115200);

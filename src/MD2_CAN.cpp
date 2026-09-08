@@ -144,19 +144,21 @@ void setup() {
   pinMode(M2a, OUTPUT);
   pinMode(M2b, OUTPUT);
   pinMode(M3a, OUTPUT);
-  pinMode(M3b, OUTPUT);
   pinMode(M4a, OUTPUT);
-  pinMode(M4b, OUTPUT);
 
-  digitalWrite(M1a, LOW);
-  digitalWrite(M2a, LOW);
-  digitalWrite(M3a, LOW);
-  digitalWrite(M4a, LOW);
-  digitalWrite(M1b, LOW);
-  digitalWrite(M2b, LOW);
-  digitalWrite(M3b, LOW);
-  digitalWrite(M4b, LOW);
-
+  ledcAttach(M4a, 800, 8);
+  ledcAttach(M3a, 800, 8);
+  ledcAttach(M2a, 800, 8);
+  ledcAttach(M1a, 800, 8);
+  ledcAttach(M1b, 800, 8);
+  ledcAttach(M2b, 800, 8);
+  
+  ledcWrite(M1a, 0);
+  ledcWrite(M2a, 0);
+  ledcWrite(M3a, 0);
+  ledcWrite(M4a, 0);
+  ledcWrite(M1b, 0);
+  ledcWrite(M2b, 0);
 
 
   pinMode(STBY, OUTPUT);    //CANレシーバーSTBY
@@ -175,10 +177,6 @@ void loop() {
   twai_status_info_t st;
   twai_get_status_info(&st);
 
-  Serial.printf("State=%d  TXerr=%d  RXerr=%d\n",
-                st.state,
-                st.tx_error_counter,
-                st.rx_error_counter);
 
 
   //-------------------------------------------------------------------------
@@ -202,67 +200,48 @@ void loop() {
   if (close0 < 127) {
     close1 = map(close0, 0, 126, 255, 1);
     close1 = constrain(close1, 1, 255);
-    ledcDetach(M1b);
-    digitalWrite(M1b, LOW);
-    ledcAttach(M1a, 800, 8);
+    ledcWrite(M1b, 0);
     ledcWrite(M1a, close1);
   } else if (127 < close0) {
     close1 = map(close0, 128, 255, 1, 255);
     close1 = constrain(close1, 1, 255);
-    ledcDetach(M1a);
-    digitalWrite(M1a, LOW);
-    ledcAttach(M1b, 800, 8);
+    ledcWrite(M1a, 0);
     ledcWrite(M1b, close1);
   } else {
-    close1 = 0;
-    ledcWrite(M1a, close1);
-    ledcWrite(M1b, close1);
-    digitalWrite(M1a, 0);
-    digitalWrite(M1b, 0);
+    ledcWrite(M1a, 0);
+    ledcWrite(M1b, 0);
   }
 
   //ロジャー
   if (rjor0 < 127) {
     rjor1 = map(rjor0, 0, 126, 255, 1);
     rjor1 = constrain(rjor1, 0, 254);
-    ledcDetach(M2b);
-    digitalWrite(M2b, LOW);
-    ledcAttach(M2a, 800, 8);
-    ledcWrite(M2a, rjor1);
+    ledcWrite(M2a, 0);
+    ledcWrite(M2b, rjor1);
   } else if (127 < rjor0) {
     rjor1 = map(rjor0, 128, 255, 1, 255);
     rjor1 = constrain(rjor1, 1, 254);
-    ledcDetach(M2a);
-    digitalWrite(M2a, LOW);
-    ledcAttach(M2b, 800, 8);
-    ledcWrite(M2b, rjor1);
-  } else {
-    rjor1 = 0;
+    ledcWrite(M2b, 0);
     ledcWrite(M2a, rjor1);
-    ledcWrite(M2b, rjor1);
-    digitalWrite(M2a, 0);
-    digitalWrite(M2b, 0);
+  } else {
+    ledcWrite(M2a, 0);
+    ledcWrite(M2b, 0);
   }
 
   // カタパルト装填
   if (katapa_souten > 0) {
-    ledcAttach(M3b, 800, 8);
-    ledcWrite(M3b, katapa_souten);
+    ledcWrite(M3a, katapa_souten);
   } else {
-    digitalWrite(M3b, LOW);
+    ledcWrite(M3a, 0);
   }
 
   // カタパルト
   if (katapa > 0) {
-    ledcAttach(M4a, 800, 8);
     ledcWrite(M4a, katapa);
   } else {
-    digitalWrite(M4a, LOW);
+    ledcWrite(M4a, 0);
   }
-  Serial.println(close1);
-  Serial.println(rjor1);
-  Serial.println(katapa_souten);
-  Serial.println(katapa);
+
   vTaskDelay(pdMS_TO_TICKS(1));
 
 
