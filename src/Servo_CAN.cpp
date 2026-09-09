@@ -1,3 +1,5 @@
+#include <Arduino.h>
+#include <ESP32Servo.h>
 int arm = 1500;
 int belcon = 0;
 int data = 0;
@@ -82,11 +84,13 @@ void twai_receive_task(void *arg) {
 
     // 通常受信
     if (twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK) {
-
-
-
       taskENTER_CRITICAL(&can_data_mux);
       memcpy(&msg_CAN_recv, rx_msg.data, 8);
+      taskEXIT_CRITICAL(&can_data_mux);
+    } else {
+      // 受信タイムアウト時はフェイルセーフ値を設定
+      taskENTER_CRITICAL(&can_data_mux);
+      msg_CAN_recv = -1;
       taskEXIT_CRITICAL(&can_data_mux);
     }
   }
@@ -152,7 +156,7 @@ void loop() {
     arm = 1500;
     belcon = 0;
   } else if (candata % 10 == 1) {
-    arm = candata / 10000000000LL;
+    arm = candata / 10000000000LL % 1000;
   } else if (candata % 10 == 3) {
     belcon = (candata / 10) % 1000;
   }
