@@ -84,13 +84,10 @@ void twai_receive_task(void *arg) {
     if (twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK) {
 
 
-      Serial.println();
 
       taskENTER_CRITICAL(&can_data_mux);
       memcpy(&msg_CAN_recv, rx_msg.data, 8);
       taskEXIT_CRITICAL(&can_data_mux);
-      Serial.print("Received int64: ");
-      Serial.println(msg_CAN_recv);
     }
   }
 }

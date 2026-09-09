@@ -122,8 +122,13 @@ uint8_t RnullMax = 135;  // 129
 const float ACCEL_TIME_US = 500000.0;                   // 0から最大(254)まで0.5秒（500,000μs）
 const float MAX_CHANGE_PER_US = 254.0 / ACCEL_TIME_US; // 1μsあたりの最大変化量
 
+// 逆転時に挟む強制停止時間（0.2秒 = 200,000μs）
+const int64_t REVERSE_STOP_TIME_US = 200000LL;
+
 float amtCurrentPWM[4] = {0.0, 0.0, 0.0, 0.0};         // 各輪の滑らかな現在出力値(float)
 int64_t lastTime = 0;                                   // 前回の実行時刻を記録
+int64_t reverseStopUntil[4] = {0, 0, 0, 0};             // 各輪の逆転停止解除時刻（0: 未設定）
+bool pendingReverse[4] = {false, false, false, false};  // 減速完了後の逆転待ちフラグ
 
 // 前回の回転方向状態を保持 (1: 正転, -1: 逆転, 0: 停止)
 int prevDir[4] = {0, 0, 0, 0};
@@ -261,6 +266,34 @@ void loop() {
     // 3. 元の比率計算から、正負を復活させた「最終的な各輪の目標値 (-254 〜 254)」を作る
     int targetValue = (mathM[i] >= 0) ? pwmM[i] : -pwmM[i];
     targetDebug[i] = targetValue; // シリアル出力用
+
+    // 3.5 逆転検出：目標と現在出力の符号が異なる場合
+    // → 急停止はせず、通常の加減速レート（0.5秒基準）のまま0まで減速させる
+    bool isReversing = (targetValue != 0 && amtCurrentPWM[i] != 0.0 &&
+        ((amtCurrentPWM[i] > 0 && targetValue < 0) ||
+         (amtCurrentPWM[i] < 0 && targetValue > 0)));
+
+    if (isReversing) {
+      targetValue = 0;          // 一時的に目標を0へ差し替え（通常レートで減速）
+      pendingReverse[i] = true;
+    } else if (targetValue == 0) {
+      pendingReverse[i] = false; // 目標が0になったら逆転はキャンセル
+    }
+
+    // 3.6 減速が完了して0に到達したら、0.2秒の停止タイマーを開始
+    if (pendingReverse[i] && amtCurrentPWM[i] == 0.0 && reverseStopUntil[i] == 0) {
+      reverseStopUntil[i] = currentTime + REVERSE_STOP_TIME_US;
+      pendingReverse[i] = false;
+    }
+
+    // 3.7 停止中は出力を0に保持し、0.2秒経過後にタイマーを解除して逆転を許可
+    if (currentTime < reverseStopUntil[i]) {
+      amtCurrentPWM[i] = 0.0;
+      targetValue = 0;
+    } else if (reverseStopUntil[i] != 0) {
+      reverseStopUntil[i] = 0;
+      pendingReverse[i] = false;
+    }
 
     // 4. 目標値に向けて現在値をじわじわ近づける
     if (amtCurrentPWM[i] < targetValue) {
