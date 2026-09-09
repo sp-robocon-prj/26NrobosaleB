@@ -46,7 +46,7 @@ int64_t msg_CAN_send;
 int CAN_ID = 2;  //0x002(16進数)
 //CAN受信メッセージ格納部分(int64型)
 int64_t msg_CAN_recv;
-static portMUX_TYPE can_data_mux = portMUX_INITIALIZER_UNLOCKED;
+//static portMUX_TYPE can_data_mux = portMUX_INITIALIZER_UNLOCKED;
 int losttime00 = 0, lostEther = 0;
 
 // TWAI を初期化する関数（再利用用）
@@ -67,45 +67,6 @@ bool twai_init() {
   return true;
 }
 
-// ===============================
-// 受信コールバック風タスク
-// ===============================
-void twai_receive_task(void *arg) {
-  twai_message_t rx_msg;
-  while (1) {
-    // バス状態チェック
-    twai_status_info_t st;
-    twai_get_status_info(&st);
-    if (st.state == TWAI_STATE_BUS_OFF) {
-      Serial.println("ERROR : BUS OFF detected >> Re-init driver...");
-      // 一旦止めて入れ直す
-      twai_stop();
-      twai_driver_uninstall();
-      if (!twai_init()) {
-        Serial.println("[FATAL]ERROR : TWAI re-init failed");
-        digitalWrite(PNLED_EM, HIGH);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        continue;
-      }
-      Serial.println("[INFO] TWAI re-initialized");
-      continue;
-    }
-    // 通常受信
-    if (twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK) {
-      digitalWrite(PNLED_EM, LOW);
-      Serial.print("[Callback] Received bytes: ");
-      for (int i = 0; i < rx_msg.data_length_code; i++) {
-        Serial.printf("%02X ", rx_msg.data[i]);
-      }
-      Serial.println();
-      taskENTER_CRITICAL(&can_data_mux);
-      memcpy(&msg_CAN_recv, rx_msg.data, 8);
-      taskEXIT_CRITICAL(&can_data_mux);
-      Serial.print("Received int64: ");
-      Serial.println(msg_CAN_recv);
-    }
-  }
-}
 
 // ===============================
 // CAN SEND
@@ -161,8 +122,7 @@ void setup() {
       Serial.println("Plz reccomand to restart ESP32.");
     }
   }
-  xTaskCreate(twai_receive_task, "TWAI_RX", 4096, NULL, 5, NULL);
-  Serial.println("TWAI initialized and RX task started");
+  Serial.println("TWAI initialized");
   digitalWrite(PNLED_EM, LOW);
   SPI.begin(2, 8, 3, W5500_CS);  //PIN(SCK, MISO, MOSI, CS)
   Ethernet.init(W5500_CS);
