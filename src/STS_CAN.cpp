@@ -25,6 +25,7 @@ Amen.
 
 //神頼み
 
+#include <Arduino.h>
 #include <SCServo.h>
 #include "driver/twai.h"
 #define TWAI_RX_PIN GPIO_NUM_4
@@ -40,7 +41,7 @@ const int sts_speed_bk = 2500;   // 原点復帰時の高速回転速度
 const uint8_t accel = 50;        // 加速度
 const uint8_t accel_bk = 100;    // 原点復帰時の加速度
 int round_pog = 0;               // 現在位置
-int target_pos = 0;              // 移動量
+int target_vector = 292;         // 移動量
 unsigned long breaktime = 0;
 SMS_STS sts;
 TaskHandle_t Core0TaskHandle = NULL;
@@ -156,7 +157,7 @@ void loop(){
           }
           round_pog = read_val & 0x0FFF; 
           if(digit1 == 1){ 
-            int next_pos = round_pog + 300;  // 次の目標位置を計算
+            int next_pos = round_pog + target_vector;  // 次の目標位置を計算
             if(next_pos >= sts_max){  // 4095(1回転)を超える場合の処理
               sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
               xSemaphoreGive(servoMutex);
