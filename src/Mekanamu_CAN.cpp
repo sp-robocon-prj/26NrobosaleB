@@ -187,6 +187,9 @@ void setup() {
 }
 
 void loop() {
+  twai_status_info_t st;
+  twai_get_status_info(&st);
+  Serial.printf("State=%d  TXerr=%d  RXerr=%d\n", st.state, st.tx_error_counter, st.rx_error_counter);
   //-------------------------------------------------------------------------
   // CAN受信データ処理部
   taskENTER_CRITICAL(&can_data_mux);
@@ -316,16 +319,28 @@ void loop() {
     // 6. 向き・状態が変化した時だけ attach / detach を切替
     if (currentDir != prevDir[i]) {
       if (currentDir == 1) { // 正転へ切り替え
-        ledcDetach(MOTOR_PINS[i][1]);
-        digitalWrite(MOTOR_PINS[i][1], LOW);
+        if (prevDir[i] == -1) { // 逆転中だった場合のみbピンを解放
+          ledcDetach(MOTOR_PINS[i][1]);
+          pinMode(MOTOR_PINS[i][1], OUTPUT); // ledcDetachでGPIO設定が解除されるため再設定
+          digitalWrite(MOTOR_PINS[i][1], LOW);
+        }
         ledcAttach(MOTOR_PINS[i][0], Hz, 8);
       } else if (currentDir == -1) { // 逆転へ切り替え
-        ledcDetach(MOTOR_PINS[i][0]);
-        digitalWrite(MOTOR_PINS[i][0], LOW);
+        if (prevDir[i] == 1) { // 正転中だった場合のみaピンを解放
+          ledcDetach(MOTOR_PINS[i][0]);
+          pinMode(MOTOR_PINS[i][0], OUTPUT); // ledcDetachでGPIO設定が解除されるため再設定
+          digitalWrite(MOTOR_PINS[i][0], LOW);
+        }
         ledcAttach(MOTOR_PINS[i][1], Hz, 8);
       } else { // 停止へ切り替え
-        ledcDetach(MOTOR_PINS[i][0]);
-        ledcDetach(MOTOR_PINS[i][1]);
+        if (prevDir[i] == 1) {
+          ledcDetach(MOTOR_PINS[i][0]);
+          pinMode(MOTOR_PINS[i][0], OUTPUT); // ledcDetachでGPIO設定が解除されるため再設定
+        }
+        if (prevDir[i] == -1) {
+          ledcDetach(MOTOR_PINS[i][1]);
+          pinMode(MOTOR_PINS[i][1], OUTPUT);
+        }
         digitalWrite(MOTOR_PINS[i][0], LOW);
         digitalWrite(MOTOR_PINS[i][1], LOW);
       }
