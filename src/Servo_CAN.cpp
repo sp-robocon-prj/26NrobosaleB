@@ -3,8 +3,11 @@
 int arm = 1500;
 int belcon = 0;
 int data = 0;
+int rjor_limit = 0;
+int rjor_limit_old = -1;
 const int belcon_pin = 8;
-
+const int rjor_limit_pin = 21;
+int64_t msg_CAN_send;
 #include <ESP32Servo.h>
 Servo esc;
 
@@ -21,7 +24,7 @@ Servo esc;
 const int STBY = 21;  //6
 
 //CAN_ID(0~2047の範囲で入力　IDは小さいほど優先度が高くなる)
-int CAN_ID = 300;  //0x???(16進数)
+int CAN_ID = 5;  //0x???(16進数)
 
 // CAN受信タスクのハンドル
 TaskHandle_t twai_rx_task_handle = NULL;
@@ -54,10 +57,34 @@ bool twai_init() {
 }
 
 // ===============================
+// CAN SEND
+// ===============================
+void CAN_send() {
+  twai_status_info_t st;
+twai_get_status_info(&st);
+  //Serial.printf("State=%d  TXerr=%d  RXerr=%d\n", st.state, st.tx_error_counter, st.rx_error_counter);
+
+  /*Serial.print("\nPacketSIZE >> ");
+    Serial.println(packetSize);
+    Serial.print("\nRecv: ");
+    Serial.println(msg_CAN_send);*/
+  //CANメッセージ送信処理
+  twai_message_t tx_msg;       //CANで送るメッセージを格納してる変数(int関数:文字列)
+  tx_msg.identifier = CAN_ID;  //IDは数字が小さいほど優先度が高い
+  tx_msg.extd = 0;
+  tx_msg.flags = TWAI_MSG_FLAG_NONE;
+  tx_msg.rtr = 0;
+  //tx_msg.data_length_code = 8; //8文字送信
+  memcpy(tx_msg.data, &msg_CAN_send, sizeof(msg_CAN_send));
+  tx_msg.data_length_code = sizeof(msg_CAN_send);
+  // 送信
+  twai_transmit(&tx_msg, pdMS_TO_TICKS(1000));
+}
+// ===============================
 // 受信コールバック風タスク
 // ===============================
 void twai_receive_task(void *arg) {
-  twai_message_t rx_msg;
+twai_message_t rx_msg;
 
   while (1) {
 
@@ -110,6 +137,7 @@ void setup() {
   pinMode(belcon_pin, OUTPUT);
   digitalWrite(belcon_pin, LOW);
   ledcAttach(belcon_pin, Hz, 8);
+  pinMode(rjor_limit_pin, INPUT_PULLUP);
 
   pinMode(6, OUTPUT);
   digitalWrite(6, LOW);
@@ -152,6 +180,7 @@ void loop() {
   taskENTER_CRITICAL(&can_data_mux);
   candata = msg_CAN_recv;
   taskEXIT_CRITICAL(&can_data_mux);
+  rjor_limit = digitalRead(rjor_limit_pin);
   if (candata < 0) {
     arm = 1500;
     belcon = 0;
@@ -169,6 +198,15 @@ void loop() {
     esc.writeMicroseconds(data > 1500 ? 1510 : 1490);
   }
 
+  if(rjor_limit == 0){
+    msg_CAN_send = 15;
+  }else if(rjor_limit == 1){
+    msg_CAN_send = 5;
+  }
+  if(rjor_limit != rjor_limit_old){
+    CAN_send();
+    rjor_limit_old = rjor_limit;
+  }
   ledcWrite(belcon_pin, belcon);
   vTaskDelay(pdMS_TO_TICKS(1));
 }
