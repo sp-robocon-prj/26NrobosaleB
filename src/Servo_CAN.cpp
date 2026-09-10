@@ -156,7 +156,7 @@ void loop() {
     arm = 1500;
     belcon = 0;
   } else if (candata % 10 == 1) {
-    arm = candata / 10000000000LL % 1000;
+    arm = candata / 10000000000LL % 10000;
   } else if (candata % 10 == 3) {
     belcon = (candata / 10) % 1000;
   }

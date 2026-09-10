@@ -36,7 +36,7 @@ Amen.
 EthernetUDP Udp;
 
 byte mac[] = { 0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0x02 };
-IPAddress localIP(192, 168, 0, 43);
+IPAddress localIP(192, 168, 0, 150);
 const unsigned int localPort = 8931;
 char packetBuffer[8];
 int PNLED_PW = 0, PNLED_Est = 21, PNLED_EM = 10, PNLED_Snd = 20;

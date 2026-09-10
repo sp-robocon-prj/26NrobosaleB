@@ -78,7 +78,7 @@ const int W5500_disConnect = LED_O;                                //ケーブ�
 
 byte mac[] = { 0x44, 0x3F, 0xCE, 0x00, 0x48, 0x24 };
 IPAddress localIP(192, 168, 0, 44);
-IPAddress robotIP(192, 168, 0, 43);
+IPAddress robotIP(192, 168, 0, 150);
 const unsigned int localPort = 8931;
 const unsigned int robotPort = 8931;
 EthernetUDP Udp;
@@ -285,7 +285,7 @@ void IRAM_ATTR Arm_o(void) {  //吉成アームopen
   if (arm_o == 0 and (esp_timer_get_time() - now_time1) > debounceDelay) {
     bitSet(LEDdata, arm_o_LED);
     arm_o = 1;
-    Servo1 = 1565;
+    Servo1 = 1540;
     now_time1 = esp_timer_get_time();
   } else if (arm_o == 1 and (esp_timer_get_time() - now_time1) > debounceDelay) {
     bitClear(LEDdata, arm_o_LED);
@@ -308,7 +308,7 @@ void IRAM_ATTR Arm_c(void) {  //吉成アームclose
   if (arm_c == 0 and (esp_timer_get_time() - now_time2) > debounceDelay) {
     bitSet(LEDdata, arm_c_LED);
     arm_c = 1;
-    Servo1 = 1435;
+    Servo1 = 1460;
     now_time2 = esp_timer_get_time();
   } else if (arm_c == 1 and (esp_timer_get_time() - now_time2) > debounceDelay) {
     bitClear(LEDdata, arm_c_LED);
@@ -387,7 +387,7 @@ void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
 void IRAM_ATTR Belcon(void) {  //ベルコン
   if (belcon == 0 and (esp_timer_get_time() - now_time8) > debounceDelay) {
     belcon = 1;
-    Servo3 = 32;
+    Servo3 = 40;
     bitSet(LEDdata, Belcon_LED);
     now_time8 = esp_timer_get_time();
   }
