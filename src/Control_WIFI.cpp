@@ -1,0 +1,425 @@
+/* 
+Our Father in heaven, 
+天におられるわたしたちの父よ、 
+hallowed be your name, 
+み名が聖とされますように。 
+your kingdom come, 
+み国が来ますように。 
+your will be done, 
+みこころが天に行われるとおり 
+on earth as in heaven. 
+地にも行われますように。 
+Give us today our daily bread. 
+わたしたちの日ごとの糧を、今日もお与えください。 
+Forgive us our sins 
+わたしたちの罪をおゆるしください。 
+as we forgive those who sin against us. 
+わたしたちも人をゆるします。 
+Lead us not into temptation 
+わたしたちを誘惑におちいらせず、 
+but deliver us from evil. 
+悪からお救いください。 
+Amen. 
+アーメン 
+*/ 
+
+//神頼み 
+
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <arduino.h>
+#define DATAPIN (9)    //SERIAL-INへ
+#define LATCHPIN (3)    //LATCHへ
+#define CLOCKPIN (46)    //CLOCKへ
+// LED・ボタン関連設定
+//LEDPIN
+const int LED_A=8, LED_B=9, LED_C=10, LED_D=6, LED_E=7, LED_F=11, LED_G=12, LED_H=0;
+const int LED_I=1, LED_J=13, LED_K=14, LED_L=15, LED_M=2, LED_N=3, LED_O=4, LED_P=5;
+//ボタンpin
+const int SW_A=7, SW_B=15, SW_C=16, SW_D=17, SW_E=18, SW_F=8, SW_G=14, SW_H=21;
+const int SW_I=47, SW_J=48, SW_K=45, SW_L=38, SW_M=40, SW_N=42;
+//割り込み
+void Gain(void);
+void Arm_o(void);
+void Arm_c(void);
+void Catapult(void);
+void Storage(void);
+void Katapa_souten(void);
+void Pa_Grafh(void);
+void Belcon(void);
+void Roller(void);
+//変数
+int64_t data = 0;
+int c = 1;
+int x, y, r, k;
+int x_min, y_min, r_min, k_min, x_max, y_max, r_max, k_max;
+int em0 = 0, arm_o = 0, arm_c = 0, catapult_air = 0, storage = 0, katapa_souten = 0, roller = 0;
+int BLDC_x = 127, BLDC_y = 127, BLDC_r = 127, BLDC_k = 127;
+int Servo1 = 1500, Servo2 = 127, Servo3 = 0, Servo4 = 0, Servo5 = 0;
+int solenoid = 0;
+int joysti_min = 0, joysti_max = 255;
+int grafh = 0;
+int belcon = 0;
+//ピン番号
+const int gain_pin = SW_A, gain_LED = LED_A;                       //ゲイン調整 SW_A
+const int arm_o_pin = SW_B, arm_o_LED = LED_B;                     //吉成アームo
+const int arm_c_pin = SW_D, arm_c_LED = LED_D;                     //吉成アームc
+const int catapult_pin = SW_C, catapult_LED = LED_C;               //カタパルト（エアーシリンダー）
+const int storage_pin = SW_E, storage_LED = LED_E;                 //ロジャー格納
+const int katapa_souten_pin = SW_F, katapa_souten_LED = LED_F;     //カタパルト装填 SW_F
+const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイスティック
+const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;               //パンタグラフ
+const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
+const int roller_pin = SW_G, roller_LED = LED_G;   
+// WIFI・UDP関連設定
+//const char* ssid = "somesio-wlan1";
+//const char* password = "somesio-wlan1";
+const char* ssid = "Salerobo-B_2Ghz";
+const char* password = "Decollete403";
+//const char* ssid = "ASUS_50";
+//const char* password = "tvwnngia37mty";
+//const char* ssid = takumi
+WiFiUDP udp;
+const unsigned int localPort = 8931; //受信待ちポート
+const unsigned int broadcastPort = 8931;  //送信ポート
+IPAddress broadcastIp; //後で決定
+String msg;
+char packetBuffer[255]; //WIFIの受信データを格納するバッファ
+unsigned long lastReconnectAttempt = 0;
+//チャタリング防止時間
+//チャタリング防止時間
+unsigned long now_time = 0;
+unsigned long now_time1 = 0;
+unsigned long now_time2 = 0;
+unsigned long now_time3 = 0;
+unsigned long now_time4 = 0;
+unsigned long now_time5 = 0;
+unsigned long now_time6 = 0;
+unsigned long now_time7 = 0;
+unsigned long now_time8 = 0;
+unsigned long now_time9 = 0;
+unsigned long now_time10 = 0;
+unsigned long debounceDelay = 200000;      // チャタリング防止時間（μs）
+unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
+unsigned long debounceDelay_W5500 = 1000;  // チャタリング防止時間（μs）
+unsigned int Changemillis = 500000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
+volatile bool grafh_timer_active = false;  // パンタグラフ自動OFFタイマー作動フラグ//LED出力
+volatile int32_t LEDdata = 0;
+void LEDOUT(byte dataPin, byte clockPin, byte nbits, uint32_t val) {
+  digitalWrite(LATCHPIN, LOW);  //送信開始
+  for (int i = nbits - 1; i >= 0; i--) {
+    digitalWrite(dataPin, !!(val & (1L << i)));
+    digitalWrite(clockPin, HIGH);
+    digitalWrite(clockPin, LOW);
+  }
+  digitalWrite(LATCHPIN, HIGH);  // 送信終了
+}
+
+
+void connectWiFi() {
+  IPAddress local_IP(192,168,255,101);     // 固定したいIP
+  //const IPAddress ip(192, 168, 255, 1);       // ServerのIPアドレス
+  const IPAddress gateway(192, 168, 255, 1);  // gatewayのIPアドレス
+  const IPAddress subnet(255, 255, 255, 0); // サブネットマスク
+  const IPAddress dns1(192,168,255,1);
+  WiFi.config(local_IP, gateway, subnet, dns1); //WiFi.config(local_IP, gateway, subnet);
+  Serial.println("Connecting to WiFi...");
+  WiFi.begin(ssid, password);  //ルーター接続モード
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(200);
+    Serial.print(".");
+  }
+  Serial.println("\nWiFi connected");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+  // サブネットからブロードキャストアドレスを算出
+  broadcastIp = WiFi.localIP();
+  broadcastIp[3] = 255;
+  // UDP 再開
+  udp.begin(localPort);
+  Serial.println("UDP started");
+}
+
+void setup() {
+  WiFi.setMinSecurity(WIFI_AUTH_WEP); // Lower min security to WEP.
+  WiFi.mode(WIFI_STA); //ステーションモード
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(false);
+  Serial.begin(9600); //シリアル通信速度設定
+  connectWiFi(); //WIFI接続ループ
+  //ピン設定
+  pinMode(DATAPIN, OUTPUT);
+  pinMode(LATCHPIN, OUTPUT);
+  pinMode(CLOCKPIN, OUTPUT);
+  pinMode(gain_pin, INPUT_PULLUP);
+  pinMode(arm_o_pin, INPUT_PULLUP);
+  pinMode(arm_c_pin, INPUT_PULLUP);
+  pinMode(catapult_pin, INPUT_PULLUP);
+  pinMode(storage_pin, INPUT_PULLUP);
+  pinMode(katapa_souten_pin, INPUT_PULLUP);
+  pinMode(Pa_Grafh_pin, INPUT_PULLUP);
+  pinMode(Belcon_pin, INPUT_PULLUP);
+  pinMode(roller_pin, INPUT_PULLUP);
+  y = analogRead(y_joysti);  //足回り前後指示値
+  x = analogRead(x_joysti);  //足回り左右指示値
+  r = analogRead(r_joysti);  //足回り回転指示値
+  k = analogRead(k_joysti);
+  //k = analogRead(); //余りもの
+  x_min = x - 200;
+  y_min = y - 200;
+  r_min = r - 200;
+  k_min = k - 200;  //各スティックのゼロ点調整(数値小)
+  x_max = x + 200;
+  y_max = y + 200;
+  r_max = r + 200;
+  k_max = k + 200;  //各スティックのゼロ点調整(数値大)
+  attachInterrupt(gain_pin, Gain, FALLING);
+  attachInterrupt(arm_o_pin, Arm_o, FALLING);
+  attachInterrupt(arm_c_pin, Arm_c, FALLING);
+  attachInterrupt(catapult_pin, Catapult, FALLING);
+  attachInterrupt(storage_pin, Storage, FALLING);
+  attachInterrupt(katapa_souten_pin, Katapa_souten, FALLING);
+  attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
+  attachInterrupt(Belcon_pin, Belcon, FALLING);
+  attachInterrupt(roller_pin, Roller, FALLING);}
+
+void loop() {
+  //  WiFi 自動再接続処理
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("WiFi lost... reconnecting");
+    delay(200);
+    /*// 0.15秒に1回だけ再接続を試みる
+    if (millis() - lastReconnectAttempt > 150) {
+      lastReconnectAttempt = millis();
+      connectWiFi();
+    }//*/
+      ESP.restart(); //再起動
+      return;  // WiFi が戻るまで処理しない
+    }else{
+  //  左スティック左右 BLDC_x
+  int x = analogRead(x_joysti);  //足回り前後指示値
+  if (x <= x_min) {              //yが1961未満のとき
+    BLDC_x = map(x, 240, x_min, joysti_min, 126);
+    BLDC_x = constrain(BLDC_x, joysti_min, 126);
+  } else if (x_max <= x) {  //yが2059より大きいとき
+    BLDC_x = map(x, x_max, 3000, 128, joysti_max);
+    BLDC_x = constrain(BLDC_x, 128, joysti_max);
+  } else {
+    BLDC_x = 127;
+  }
+  //  左スティック前後 BLDC_y
+  int y = analogRead(y_joysti);  //足回り前後指示値
+  if (y <= y_min) {              //yが1961未満のとき
+    BLDC_y = map(y, 240, y_min, joysti_min, 126);
+    BLDC_y = constrain(BLDC_y, joysti_min, 126);
+  } else if (y_max <= y) {  //yが2059より大きいとき
+    BLDC_y = map(y, y_max, 3000, 128, joysti_max);
+    BLDC_y = constrain(BLDC_y, 128, joysti_max);
+  } else {
+    BLDC_y = 127;
+  }
+  //  右スティック左右 BLDC_r
+  int r = analogRead(r_joysti);  //足回り回転指示値
+  if (r <= r_min) {              //rが1961未満のとき
+    BLDC_r = map(r, 240, r_min, joysti_min, 126);
+    BLDC_r = constrain(BLDC_r, joysti_min, 126);
+  } else if (r_max <= r) {  //rが2059より大きいとき
+    BLDC_r = map(r, r_max, 3000, 128, joysti_max);
+    BLDC_r = constrain(BLDC_r, 128, joysti_max);
+  } else {
+    BLDC_r = 127;
+  }
+  //  右スティック前後 BLDC_k
+  int k = analogRead(k_joysti);  //足回り前後指示値
+
+  if (k <= k_min) {  //yが1961未満のとき
+    BLDC_k = map(k, 240, k_min, 100, 126);
+    BLDC_k = constrain(BLDC_k, 0, 126);
+  } else if (k_max <= k) {  //yが2059より大きいとき
+    BLDC_k = map(k, k_max, 3000, 128, 154);
+    BLDC_k = constrain(BLDC_k, 128, 255);
+  } else {
+    BLDC_k = 127;
+  }
+  //  ロジャー格納　自動停止
+  if ((storage == 1 or storage == 3) and (esp_timer_get_time() - now_time4) > debounceDelay1) {
+    storage = (storage == 1) ? 2 : 0;
+    Servo2 = 127;
+    bitClear(LEDdata, storage_LED);
+  }
+  if (grafh_timer_active && (esp_timer_get_time() - now_time7) > Changemillis) {  //パンタグラフボタン自動OFF
+    grafh = 0;
+    bitClear(LEDdata, Pa_Grafh_LED);
+    grafh_timer_active = false;
+  }
+  //  WIFI(UDP)送信メッセージ生成(19桁)
+  LEDOUT(DATAPIN, CLOCKPIN, 16, LEDdata);
+  if (c == 1) {
+    data = c + BLDC_r * 10 + BLDC_y * 10000LL + BLDC_x * 10000000LL + Servo1 * 10000000000LL + solenoid * 100000000000000LL;  //右から順に挿入 //現在17桁
+  } else if (c == 2) {
+    data = c + BLDC_k * 10 + Servo2 * 10000LL + Servo4 * 10000000LL + Servo5 * 10000000000LL;
+  } else if (c == 3) {
+    data = c + Servo3 * 10;
+  } else if (c == 4) {
+    data = c + grafh * 10;
+  }
+  Serial.println(data);
+  udp.beginPacket(broadcastIp, broadcastPort);
+  udp.write((uint8_t*)&data, 8);
+  udp.endPacket();
+  delay(10);
+  }
+  c++;
+  if(c==5){
+    c = 1;
+  }
+}
+
+//割り込み(ボタン)
+void IRAM_ATTR Gain(void) {                                              //ゲイン調整
+  if (em0 == 0 and (esp_timer_get_time() - now_time) > debounceDelay) {  //ON SW_D
+    em0 = 1;
+    bitSet(LEDdata, gain_LED);
+    now_time = esp_timer_get_time();
+    joysti_min = 100;                                                           //76
+    joysti_max = 154;                                                           //178
+  } else if (em0 == 1 and (esp_timer_get_time() - now_time) > debounceDelay) {  //OFF SW_D
+    em0 = 0;
+    bitClear(LEDdata, gain_LED);
+    now_time = esp_timer_get_time();
+    joysti_min = 0;
+    joysti_max = 255;
+  }
+}
+
+void IRAM_ATTR Arm_o(void) {  //吉成アームopen
+  if (arm_o == 0 and (esp_timer_get_time() - now_time1) > debounceDelay) {
+    bitSet(LEDdata, arm_o_LED);
+    arm_o = 1;
+    Servo1 = 1565;
+    now_time1 = esp_timer_get_time();
+  } else if (arm_o == 1 and (esp_timer_get_time() - now_time1) > debounceDelay) {
+    bitClear(LEDdata, arm_o_LED);
+    arm_o = 0;
+    Servo1 = 1500;
+
+    now_time1 = esp_timer_get_time();
+  }
+
+  if (arm_c == 1 and arm_o == 1) {
+    arm_c = 0;
+    arm_o = 0;
+    bitClear(LEDdata, arm_c_LED);
+    bitClear(LEDdata, arm_o_LED);
+    Servo1 = 1500;
+  }
+}
+
+void IRAM_ATTR Arm_c(void) {  //吉成アームclose
+  if (arm_c == 0 and (esp_timer_get_time() - now_time2) > debounceDelay) {
+    bitSet(LEDdata, arm_c_LED);
+    arm_c = 1;
+    Servo1 = 1435;
+    now_time2 = esp_timer_get_time();
+  } else if (arm_c == 1 and (esp_timer_get_time() - now_time2) > debounceDelay) {
+    bitClear(LEDdata, arm_c_LED);
+    arm_c = 0;
+    Servo1 = 1500;
+    now_time2 = esp_timer_get_time();
+  }
+  if (arm_c == 1 and arm_o == 1) {
+    arm_c = 0;
+    arm_o = 0;
+    bitClear(LEDdata, arm_c_LED);
+    bitClear(LEDdata, arm_o_LED);
+    Servo1 = 1500;
+  }
+}
+
+void IRAM_ATTR Catapult(void) {                                                    //カタパルト（エアーシリンダー）
+  if (catapult_air == 0 and (esp_timer_get_time() - now_time3) > debounceDelay) {  //ON SW_C
+    catapult_air = 1;
+    bitSet(LEDdata, catapult_LED);
+    now_time3 = esp_timer_get_time();
+    solenoid = 127;                                                                       //76
+  } else if (catapult_air == 1 and (esp_timer_get_time() - now_time3) > debounceDelay) {  //OFF SW_C
+    catapult_air = 0;
+    bitClear(LEDdata, catapult_LED);
+    now_time3 = esp_timer_get_time();
+    solenoid = 0;
+  }
+}
+
+void IRAM_ATTR Storage(void) {  //空転機構
+  if (storage == 0 and (esp_timer_get_time() - now_time4) > debounceDelay) {
+    storage = 1;
+    bitSet(LEDdata, storage_LED);
+    Servo2 = 95;  //127-32
+    now_time4 = esp_timer_get_time();
+  } else if (storage == 2 and (esp_timer_get_time() - now_time4) > debounceDelay) {
+    storage = 3;
+    bitSet(LEDdata, storage_LED);
+    Servo2 = 159;  //127+32
+
+    now_time4 = esp_timer_get_time();
+  }
+}
+
+void IRAM_ATTR Katapa_souten(void) {                                                //カタパルト装填(装填)
+  if (katapa_souten == 0 and (esp_timer_get_time() - now_time5) > debounceDelay) {  //ON SW_F
+    Servo4 = 32;
+    katapa_souten = 1;
+    bitSet(LEDdata, katapa_souten_LED);
+    now_time5 = esp_timer_get_time();
+  } else if (katapa_souten == 1 and (esp_timer_get_time() - now_time5) > debounceDelay) {  //OFF SW_F
+    katapa_souten = 0;
+    Servo4 = 0;
+    bitClear(LEDdata, katapa_souten_LED);
+    now_time5 = esp_timer_get_time();
+  }
+}
+
+void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
+  if (grafh == 0 and (esp_timer_get_time() - now_time6) > debounceDelay) {
+    bitSet(LEDdata, Pa_Grafh_LED);
+    grafh = 1;
+    grafh_timer_active = true;
+    now_time6 = esp_timer_get_time();
+    now_time7 = esp_timer_get_time();
+  }
+  if (grafh == 1 and (esp_timer_get_time() - now_time6) > debounceDelay) {
+    grafh = 0;
+    bitClear(LEDdata, Pa_Grafh_LED);
+    now_time6 = esp_timer_get_time();
+    now_time7 = esp_timer_get_time();
+  }
+}
+
+void IRAM_ATTR Belcon(void) {  //ベルコン
+  if (belcon == 0 and (esp_timer_get_time() - now_time8) > debounceDelay) {
+    belcon = 1;
+    Servo3 = 32;
+    bitSet(LEDdata, Belcon_LED);
+    now_time8 = esp_timer_get_time();
+  }
+  if (belcon == 1 and (esp_timer_get_time() - now_time8) > debounceDelay) {
+    belcon = 0;
+    Servo3 = 0;
+    now_time8 = esp_timer_get_time();
+    bitClear(LEDdata, Belcon_LED);
+  }
+}
+void IRAM_ATTR Roller(void) {
+  if (roller == 0 and (esp_timer_get_time() - now_time10) > debounceDelay) {
+    roller = 1;
+    Servo5 = 16500;
+    now_time10 = esp_timer_get_time();
+    bitSet(LEDdata, roller_LED);
+  }
+  if (roller == 1 and (esp_timer_get_time() - now_time10) > debounceDelay) {
+    roller = 0;
+    Servo5 = 0;
+    now_time10 = esp_timer_get_time();
+    bitClear(LEDdata, roller_LED);
+  }
+}

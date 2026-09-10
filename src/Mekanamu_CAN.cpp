@@ -187,9 +187,6 @@ void setup() {
 }
 
 void loop() {
-  twai_status_info_t st;
-  twai_get_status_info(&st);
-  Serial.printf("State=%d  TXerr=%d  RXerr=%d\n", st.state, st.tx_error_counter, st.rx_error_counter);
   //-------------------------------------------------------------------------
   // CAN受信データ処理部
   taskENTER_CRITICAL(&can_data_mux);
@@ -358,11 +355,11 @@ void loop() {
   // ==========================================
   // 【デバッグ用シリアル出力（20ms周期）】v
   // ==========================================
-  if (millis() - lastPrintTime >= 20) {
+  /*if (millis() - lastPrintTime >= 20) {
     lastPrintTime = millis();
     // M1の目標値と実際の台形追従PWM出力をシリアルプロッター出力フォーマットで送信
     Serial.printf("M1_Target:%d,M1_Output:%d\n", targetDebug[0], outputDebug[0]);
-  }
+  }*/
 
   max_m = 0;
   vTaskDelay(pdMS_TO_TICKS(1));
