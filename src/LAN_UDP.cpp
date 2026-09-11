@@ -37,6 +37,9 @@ EthernetUDP Udp;
 
 byte mac[] = { 0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0x02 };
 IPAddress localIP(192, 168, 0, 150);
+const IPAddress gateway(192, 168, 0, 1);  // gatewayのIPアドレス
+const IPAddress subnet(255, 255, 255, 0); // サブネットマスク
+const IPAddress dns1(192,168,0,1);
 const unsigned int localPort = 8931;
 char packetBuffer[8];
 int PNLED_PW = 0, PNLED_Est = 21, PNLED_EM = 10, PNLED_Snd = 20;
@@ -126,7 +129,7 @@ void setup() {
   digitalWrite(PNLED_EM, LOW);
   SPI.begin(2, 8, 3, W5500_CS);  //PIN(SCK, MISO, MOSI, CS)
   Ethernet.init(W5500_CS);
-  Ethernet.begin(mac, localIP);
+  Ethernet.begin(mac, localIP, gateway, subnet, dns1);
   if (Ethernet.linkStatus() == LinkOFF) {
     Serial.println("Cable disconnected");
     digitalWrite(PNLED_EM, HIGH);

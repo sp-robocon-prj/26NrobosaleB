@@ -79,6 +79,10 @@ const int W5500_disConnect = LED_O;                                //ケーブ�
 byte mac[] = { 0x44, 0x3F, 0xCE, 0x00, 0x48, 0x24 };
 IPAddress localIP(192, 168, 0, 44);
 IPAddress robotIP(192, 168, 0, 150);
+
+const IPAddress gateway(192, 168, 0, 1);  // gatewayのIPアドレス
+const IPAddress subnet(255, 255, 255, 0); // サブネットマスク
+const IPAddress dns1(192,168,0,1);
 const unsigned int localPort = 8931;
 const unsigned int robotPort = 8931;
 EthernetUDP Udp;
@@ -127,7 +131,7 @@ void setup() {
   SPI.begin(12, 13, 11, W5500_CS);  //PIN(SCK, MISO, MOSI, CS)
   SPI.setFrequency(20000000);       // 20MHz に設定 (配線長やノイズに応じて 14M〜40MHz 程度で調整)
   Ethernet.init(W5500_CS);
-  Ethernet.begin(mac, localIP);
+  Ethernet.begin(mac, localIP, gateway, subnet, dns1);
   Serial.print("IP : ");
   Serial.println(Ethernet.localIP());
   Udp.begin(localPort);

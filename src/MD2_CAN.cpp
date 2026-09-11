@@ -79,19 +79,19 @@ void twai_receive_task(void *arg) {
     // 通常受信
     if (twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK) {
 
-      //Serial.print("[Callback] Received bytes: ");
+      /*Serial.print("[Callback] Received bytes: ");
       for (int i = 0; i < rx_msg.data_length_code; i++) {
         Serial.printf("%02X ", rx_msg.data[i]);
       }
       Serial.println();
-
+*/
       taskENTER_CRITICAL(&can_data_mux);
       memcpy(&msg_CAN_recv, rx_msg.data, 8);
       taskEXIT_CRITICAL(&can_data_mux);
-      Serial.print("Received int64: ");
-      Serial.println(msg_CAN_recv);
+      /*Serial.print("Received int64: ");
+      Serial.println(msg_CAN_recv);*/
     } else {
-      Serial.println("No data!");
+      //Serial.println("No data!");
       taskENTER_CRITICAL(&can_data_mux);
       msg_CAN_recv = -1;
       taskEXIT_CRITICAL(&can_data_mux);
@@ -200,6 +200,8 @@ void loop() {
   }else if (candata % 10 == 5) {
     rjor_limit = (candata / 10LL) % 10;
   }
+
+  //rjor_limit = 0; //リッミット使えるようになったら消す
 
   if (close0 < 127) {
     close1 = map(close0, 0, 126, 255, 1);
