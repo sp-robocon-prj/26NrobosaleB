@@ -39,10 +39,10 @@ const IPAddress gateway(192, 168, 0, 1);
 const IPAddress subnet(255, 255, 255, 0);
 const IPAddress dns1(192, 168, 0, 1);
 const unsigned int localPort = 8931;
-const char* ssid = "SaleroboB_5Ghz";
+const char* ssid = "SaleroboB_2.4Ghz";
 const char* password = "Decollete403";
 
-char packetBuffer[8];
+char packetBuffer;
 int PNLED_PW = 0, PNLED_WF = 21, PNLED_EM = 10, PNLED_Snd = 20;
 unsigned long sec00 = 0;
 int64_t sec_Snd = 0;
@@ -52,13 +52,11 @@ int CAN_ID = 2; //0x002(16進数)
 int64_t msg_CAN_recv = 0;
 int losttime00 = 0, lostEther = 0;
 
-// 状態管理用のフラグとタイマー
-enum WifiState{CONNECTING_DHCP, RUNNING_DHCP, DISCONNECTING_FOR_STATIC, CONNECTING_STATIC, RUNNING_STATIC, RECONNECTING};
-WifiState currentState = CONNECTING_DHCP;
+// 状態管理（DHCPを廃止し、最初からSTATIC接続）
+enum WifiState{CONNECTING_STATIC, RUNNING_STATIC, RECONNECTING};
+WifiState currentState = CONNECTING_STATIC;
 unsigned long previousMillis = 0;
 const long dotInterval = 500;       
-unsigned long stateStartMillis = 0; 
-unsigned long disconnectWaitMillis = 0; 
 unsigned long reconnectWaitMillis = 0;  
 
 // TWAI を初期化する関数
@@ -80,7 +78,7 @@ bool twai_init(){
 }
 
 // CANへの送信処理を行う関数
-void CAN_send(){
+void CAN_send(bool check_error_led){
   twai_status_info_t st;
   twai_get_status_info(&st);
   twai_message_t tx_msg;       
@@ -90,20 +88,23 @@ void CAN_send(){
   tx_msg.rtr = 0;
   memcpy(tx_msg.data, &msg_CAN_send, sizeof(int64_t));
   tx_msg.data_length_code = sizeof(int64_t);
+  
   if(twai_transmit(&tx_msg, pdMS_TO_TICKS(1000)) == ESP_OK){ 
     digitalWrite(PNLED_Snd, HIGH); 
     digitalWrite(PNLED_EM, LOW);   
   }else{
     digitalWrite(PNLED_Snd, LOW);  
-    digitalWrite(PNLED_EM, HIGH);  
+    if (check_error_led) {
+      digitalWrite(PNLED_EM, HIGH);  
+    }
   }
 }
 
-// Wi-Fiの接続状態を管理・制御する関数
+// Wi-Fiの接続状態を管理・制御する関数（一発固定IP仕様）
 void manage_wifi_connection(){
   unsigned long currentMillis = millis();
   switch (currentState){
-    case CONNECTING_DHCP:
+    case CONNECTING_STATIC:
       digitalWrite(PNLED_WF, LOW);
       if(WiFi.status() != WL_CONNECTED){
         if(currentMillis - previousMillis >= dotInterval){
@@ -111,47 +112,14 @@ void manage_wifi_connection(){
           Serial.print(".");
         }
       }else{
-        Serial.println("\n[DHCP] Connected");
-        Serial.print("[DHCP] IP Address: ");
-        Serial.println(WiFi.localIP());
-        digitalWrite(PNLED_WF, HIGH); 
-        currentState = RUNNING_DHCP;
-        stateStartMillis = currentMillis; 
-      }
-      break;
-
-    case RUNNING_DHCP:
-      if(currentMillis - stateStartMillis >= 5000){
-        Serial.println("\nSwitching to Static IP.");
-        WiFi.disconnect(false, true);
-        digitalWrite(PNLED_WF, LOW); 
-        disconnectWaitMillis = currentMillis;
-        currentState = DISCONNECTING_FOR_STATIC;
-      }
-      break;
-
-    case DISCONNECTING_FOR_STATIC:
-      if(currentMillis - disconnectWaitMillis >= 100){
-        WiFi.config(localIP, gateway, subnet, dns1);
-        WiFi.begin(ssid, password);
-        Serial.print("Connecting via Static IP...");
-        currentState = CONNECTING_STATIC;
-      }
-      break;
-
-    case CONNECTING_STATIC:
-      if(WiFi.status() != WL_CONNECTED){
-        if(currentMillis - previousMillis >= dotInterval){
-          previousMillis = currentMillis;
-          Serial.print(".");
-        }
-      }else{
-        Serial.println("\n[Static]Connected");
+        Serial.println("\n[Static] Connected!");
         Serial.print("[Static] IP Address: ");
         Serial.println(WiFi.localIP()); 
+        
         digitalWrite(PNLED_WF, HIGH); 
         digitalWrite(PNLED_EM, LOW);  
         Udp.begin(localPort);
+        sec_Snd = esp_timer_get_time(); 
         currentState = RUNNING_STATIC;
       }
       break;
@@ -168,24 +136,22 @@ void manage_wifi_connection(){
       break;
 
     case RECONNECTING:
-      // ★修正: if-else 構造を整理し、未接続時と接続完了時の処理を明確に分離
       if(WiFi.status() != WL_CONNECTED){
         if(currentMillis - previousMillis >= dotInterval){
           previousMillis = currentMillis;
           Serial.print(".");
         }
-        // 10秒経っても繋がらなければ再トライ
         if(currentMillis - reconnectWaitMillis >= 10000){
           Serial.println("\n[Recovery] Retrying WiFi.begin()...");
           WiFi.begin(ssid, password);
           reconnectWaitMillis = currentMillis;
         }
       } else {
-        // 完全に接続された時だけここを通る
-        Serial.println("\n[Recovery]WiFi Reconnected");
+        Serial.println("\n[Recovery] WiFi Reconnected");
         digitalWrite(PNLED_WF, HIGH); 
         digitalWrite(PNLED_EM, LOW);  
         Udp.begin(localPort); 
+        sec_Snd = esp_timer_get_time();
         currentState = RUNNING_STATIC;
       }
       break;
@@ -217,9 +183,13 @@ void setup() {
   }
   Serial.println("TWAI initialized. ESP32 Boot Success.");
   digitalWrite(PNLED_PW, HIGH); 
-  Serial.print("Connecting via DHCP...");
+  
+  // 起動した瞬間から、明示的に固定IPの構成を流し込む
+  WiFi.mode(WIFI_STA); 
+  WiFi.config(localIP, gateway, subnet, dns1);
+  
+  Serial.print("Connecting directly via Static IP...");
   WiFi.begin(ssid, password);
-  stateStartMillis = millis();
 }
 
 void loop(){
@@ -228,12 +198,12 @@ void loop(){
     int packetSize = Udp.parsePacket();
     if(packetSize > 0){
       Udp.read((uint8_t *)&msg_CAN_send, sizeof(int64_t)); 
-      CAN_send(); 
+      CAN_send(true); 
       sec_Snd = esp_timer_get_time();
     }else if(esp_timer_get_time() - sec_Snd > 1000000){ 
       msg_CAN_send = -1;
-      CAN_send();
-      sec_Snd = esp_timer_get_time();
+      CAN_send(false); 
+      sec_Snd = esp_timer_get_time(); 
     }
   }
 }
