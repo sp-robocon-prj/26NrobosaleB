@@ -2,7 +2,6 @@
 
 int close0 = 127, close1;
 int rjor0 = 127, rjor1, katapa = 0, katapa_souten = 0;
-int rjor_limit = 0;
 
 
 //------------------------------------------------------
@@ -189,7 +188,6 @@ void loop() {
     close0 = 127;
     rjor0 = 127;
     katapa_souten = 0;
-    rjor_limit = 1;
     katapa = 0;
   } else if (candata % 10 == 2) {
     close0 = (candata / 10000LL) % 1000;
@@ -197,8 +195,6 @@ void loop() {
     katapa_souten = (candata / 10000000LL) % 1000;
   } else if (candata % 10 == 1) {
     katapa = (candata / 100000000000000LL) % 1000;
-  }else if (candata % 10 == 5) {
-    rjor_limit = (candata / 10LL) % 10;
   }
 
   //rjor_limit = 0; //リッミット使えるようになったら消す
@@ -220,16 +216,10 @@ void loop() {
 
   //ロジャー
   if (rjor0 < 127) {
-    if(rjor_limit == 1){
-      rjor1 = 0;
-      ledcWrite(M2b, 0);
-      ledcWrite(M2a, 0);
-    }else{
-      rjor1 = map(rjor0, 0, 126, 255, 1);
-      rjor1 = constrain(rjor1, 0, 254);
-      ledcWrite(M2a, 0);
-      ledcWrite(M2b, rjor1);
-    }
+    rjor1 = map(rjor0, 0, 126, 255, 1);
+    rjor1 = constrain(rjor1, 0, 254);
+    ledcWrite(M2a, 0);
+    ledcWrite(M2b, rjor1);
   } else if (127 < rjor0) {
     rjor1 = map(rjor0, 128, 255, 1, 255);
     rjor1 = constrain(rjor1, 1, 254);

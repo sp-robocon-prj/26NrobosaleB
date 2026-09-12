@@ -3,14 +3,8 @@
 int arm = 1500;
 int belcon = 0;
 int data = 0;
-volatile int rjor_limit = 0;  //リミットスイッチの状態(ISRで更新するためvolatile)
-int64_t now_time = 0;
 const int belcon_pin = 8;
-const int rjor_limit_pin = 2;
-int64_t msg_CAN_send;
-#include <ESP32Servo.h>
 Servo esc;
-void Rjor_limit(void);
 //------------------------------------------------------
 //CAN通信関連設定
 
@@ -56,36 +50,7 @@ bool twai_init() {
   return true;
 }
 
-// ===============================
-// CAN SEND
-// ===============================
-void CAN_send() {
-  // ISRで更新される64bit変数のため、コピー時にクリティカルセクションで保護
-  int64_t msg_send;
-  taskENTER_CRITICAL(&can_data_mux);
-  msg_send = msg_CAN_send;
-  taskEXIT_CRITICAL(&can_data_mux);
 
-  twai_status_info_t st;
-  twai_get_status_info(&st);
-  //Serial.printf("State=%d  TXerr=%d  RXerr=%d\n", st.state, st.tx_error_counter, st.rx_error_counter);
-
-  /*Serial.print("\nPacketSIZE >> ");
-    Serial.println(packetSize);
-    Serial.print("\nRecv: ");
-    Serial.println(msg_CAN_send);*/
-  //CANメッセージ送信処理
-  twai_message_t tx_msg;       //CANで送るメッセージを格納してる変数(int関数:文字列)
-  tx_msg.identifier = CAN_ID;  //IDは数字が小さいほど優先度が高い
-  tx_msg.extd = 0;
-  tx_msg.flags = TWAI_MSG_FLAG_NONE;
-  tx_msg.rtr = 0;
-  //tx_msg.data_length_code = 8; //8文字送信
-  memcpy(tx_msg.data, &msg_send, sizeof(msg_send));
-  tx_msg.data_length_code = sizeof(msg_send);
-  // 送信
-  twai_transmit(&tx_msg, pdMS_TO_TICKS(1000));
-}
 // ===============================
 // 受信コールバック風タスク
 // ===============================
@@ -143,11 +108,6 @@ void setup() {
   pinMode(belcon_pin, OUTPUT);
   digitalWrite(belcon_pin, LOW);
   ledcAttach(belcon_pin, Hz, 8);
-  pinMode(rjor_limit_pin, INPUT_PULLUP);
-  // 起動直後に現在のスイッチ状態を送信値へ反映(0のまま飛ぶのを防ぐ)
-  rjor_limit = digitalRead(rjor_limit_pin);
-  msg_CAN_send = (rjor_limit == HIGH) ? 15 : 5;
-  attachInterrupt(digitalPinToInterrupt(rjor_limit_pin), Rjor_limit, CHANGE);
   pinMode(6, OUTPUT);
   digitalWrite(6, LOW);
   ledcAttach(6, Hz, 8);
@@ -206,26 +166,7 @@ void loop() {
     esc.writeMicroseconds(data > 1500 ? 1510 : 1490);
   }
 
-  CAN_send();
 
   ledcWrite(belcon_pin, belcon);
   vTaskDelay(pdMS_TO_TICKS(1));
-}
-
-void IRAM_ATTR Rjor_limit(void) {
-  // チャタリング除去(前回割り込みから20ms未満は無視)
-  static uint32_t last_ms = 0;
-  uint32_t ms = millis();
-  if (ms - last_ms < 20) {
-    return;
-  }
-  last_ms = ms;
-
-  // ピンの実際の状態を読み取る(プルアップなので押したらLOW)
-  rjor_limit = digitalRead(rjor_limit_pin);
-
-  // 64bit変数の撕裂(tearing)を防ぐためクリティカルセクションで保護
-  taskENTER_CRITICAL(&can_data_mux);
-  msg_CAN_send = (rjor_limit == HIGH) ? 15 : 5;
-  taskEXIT_CRITICAL(&can_data_mux);
 }
