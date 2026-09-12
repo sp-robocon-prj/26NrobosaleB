@@ -360,7 +360,7 @@ void IRAM_ATTR Storage(void) {  //空転機構
 
 void IRAM_ATTR Katapa_souten(void) {                                                //カタパルト装填(装填)
   if (katapa_souten == 0 and (esp_timer_get_time() - now_time5) > debounceDelay) {  //ON SW_F
-    Servo4 = 32;
+    Servo4 = 40;
     katapa_souten = 1;
     bitSet(LEDdata, katapa_souten_LED);
     now_time5 = esp_timer_get_time();
