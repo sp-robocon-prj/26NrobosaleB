@@ -1,7 +1,7 @@
 #include <Arduino.h>
 
 int close0 = 127, close1;
-int rjor0 = 127, rjor1, katapa = 0, katapa_souten = 0;
+int rjor0 = 127, rjor1, katapa = 0, belcon = 0;
 
 
 //------------------------------------------------------
@@ -103,7 +103,7 @@ void twai_receive_task(void *arg) {
 const uint8_t M1a = 6;   //6
 const uint8_t M2a = 10;  //10
 const uint8_t M3a = 3;   //3
-const uint8_t M4a = 1;   //1
+const uint8_t M4a = 1;   //1s
 const uint8_t M1b = 8;   //8
 const uint8_t M2b = 20;  //20
 const uint8_t M3b = 2;   //2
@@ -143,11 +143,11 @@ void setup() {
   pinMode(M1b, OUTPUT);
   pinMode(M2a, OUTPUT);
   pinMode(M2b, OUTPUT);
-  pinMode(M3a, OUTPUT);
+  pinMode(M3b, OUTPUT);
   pinMode(M4a, OUTPUT);
 
   ledcAttach(M4a, 800, 8);
-  ledcAttach(M3a, 800, 8);
+  ledcAttach(M3b, 800, 8);
   ledcAttach(M2a, 800, 8);
   ledcAttach(M1a, 800, 8);
   ledcAttach(M1b, 800, 8);
@@ -155,7 +155,7 @@ void setup() {
   
   ledcWrite(M1a, 0);
   ledcWrite(M2a, 0);
-  ledcWrite(M3a, 0);
+  ledcWrite(M3b, 0);
   ledcWrite(M4a, 0);
   ledcWrite(M1b, 0);
   ledcWrite(M2b, 0);
@@ -187,12 +187,13 @@ void loop() {
   if (candata < 0) {
     close0 = 127;
     rjor0 = 127;
-    katapa_souten = 0;
     katapa = 0;
+    belcon = 0;
+  } else if (candata % 10 == 3) {
+    belcon = (candata / 10) % 1000;
   } else if (candata % 10 == 2) {
     close0 = (candata / 10000LL) % 1000;
     rjor0 = (candata / 10) % 1000;
-    katapa_souten = (candata / 10000000LL) % 1000;
   } else if (candata % 10 == 1) {
     katapa = (candata / 100000000000000LL) % 1000;
   }
@@ -230,11 +231,11 @@ void loop() {
     ledcWrite(M2b, 0);
   }
 
-  // カタパルト装填
-  if (katapa_souten > 0) {
-    ledcWrite(M3a, katapa_souten);
+  // ベルコン
+  if (belcon > 0) {
+    ledcWrite(M3b, belcon);
   } else {
-    ledcWrite(M3a, 0);
+    ledcWrite(M3b, 0);
   }
 
   // カタパルト

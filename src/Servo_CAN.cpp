@@ -1,9 +1,9 @@
 #include <Arduino.h>
 #include <ESP32Servo.h>
 int arm = 1500;
-int belcon = 0;
+int katapa_souten = 0;
 int data = 0;
-const int belcon_pin = 8;
+const int katapa_souten_pin = 8;
 Servo esc;
 //------------------------------------------------------
 //CAN通信関連設定
@@ -105,9 +105,9 @@ void setup() {
   esc.attach(7);
   esc.writeMicroseconds(1500);
   delay(1000);
-  pinMode(belcon_pin, OUTPUT);
-  digitalWrite(belcon_pin, LOW);
-  ledcAttach(belcon_pin, Hz, 8);
+  pinMode(katapa_souten_pin, OUTPUT);
+  digitalWrite(katapa_souten_pin, LOW);
+  ledcAttach(katapa_souten_pin, Hz, 8);
   pinMode(6, OUTPUT);
   digitalWrite(6, LOW);
   ledcAttach(6, Hz, 8);
@@ -151,11 +151,11 @@ void loop() {
   taskEXIT_CRITICAL(&can_data_mux);
   if (candata < 0) {
     arm = 1500;
-    belcon = 0;
+    katapa_souten = 0;
   } else if (candata % 10 == 1) {
     arm = candata / 10000000000LL % 10000;
-  } else if (candata % 10 == 3) {
-    belcon = (candata / 10) % 1000;
+  } else if (candata % 10 == 2) {
+    katapa_souten = (candata / 10000000LL) % 1000;  //Servo4(カタパルト装填)は10^7の位置
   }
 
 
@@ -166,7 +166,6 @@ void loop() {
     esc.writeMicroseconds(data > 1500 ? 1510 : 1490);
   }
 
-
-  ledcWrite(belcon_pin, belcon);
+  ledcWrite(katapa_souten_pin, katapa_souten);
   vTaskDelay(pdMS_TO_TICKS(1));
 }
