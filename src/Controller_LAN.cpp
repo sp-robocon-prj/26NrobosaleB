@@ -50,18 +50,19 @@ void Katapa_souten(void);
 void Pa_Grafh(void);
 void Belcon(void);
 void Roller(void);
+void Stop_stick(void);
 //変数
 int64_t data = 0;
 int c = 1;
 int x, y, r, k;
 int x_min, y_min, r_min, k_min, x_max, y_max, r_max, k_max;
-int em0 = 0, arm_o = 0, arm_c = 0, catapult_air = 0, storage = 0, katapa_souten = 0, roller = 0;
+volatile int em0 = 0, arm_o = 0, arm_c = 0, catapult_air = 0, storage = 0, katapa_souten = 0, roller = 0, stop_stick = 0;
 int BLDC_x = 127, BLDC_y = 127, BLDC_r = 127, BLDC_k = 127;
-int Servo1 = 1500, Servo2 = 127, Servo3 = 0, Servo4 = 0, Servo5 = 0;
-int solenoid = 0;
-int joysti_min = 0, joysti_max = 255;
-int grafh = 0;
-int belcon = 0;
+volatile int Servo1 = 1500, Servo2 = 127, Servo3 = 0, Servo4 = 0, Servo5 = 0;
+volatile int solenoid = 0;
+volatile int joysti_min = 0, joysti_max = 255;
+volatile int grafh = 0;
+volatile int belcon = 0;
 //ピン番号
 const int gain_pin = SW_A, gain_LED = LED_A;                       //ゲイン調整 SW_A
 const int arm_o_pin = SW_B, arm_o_LED = LED_B;                     //吉成アームo
@@ -72,6 +73,7 @@ const int katapa_souten_pin = SW_F, katapa_souten_LED = LED_F;     //カタパ�
 const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイスティック
 const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;               //パンタグラフ
 const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
+const int stop_stick_pin = SW_K, stop_stick_LED = LED_K;           //ストップスティック
 const int roller_pin = SW_G, roller_LED = LED_G;                   //ローラー
 const int W5500_baffer = LED_P;                                    //バッファエラー
 const int W5500_disConnect = LED_O;                                //ケーブル接続確認
@@ -104,6 +106,7 @@ unsigned long now_time7 = 0;
 unsigned long now_time8 = 0;
 unsigned long now_time9 = 0;
 unsigned long now_time10 = 0;
+unsigned long now_time11 = 0;
 unsigned long debounceDelay = 200000;      // チャタリング防止時間（μs）
 unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
 unsigned long debounceDelay_W5500 = 1000;  // チャタリング防止時間（μs）
@@ -149,6 +152,7 @@ void setup() {
   pinMode(Pa_Grafh_pin, INPUT_PULLUP);
   pinMode(Belcon_pin, INPUT_PULLUP);
   pinMode(roller_pin, INPUT_PULLUP);
+  pinMode(stop_stick_pin, INPUT_PULLUP);
   y = analogRead(y_joysti);  //足回り前後指示値
   x = analogRead(x_joysti);  //足回り左右指示値
   r = analogRead(r_joysti);  //足回り回転指示値
@@ -170,6 +174,7 @@ void setup() {
   attachInterrupt(katapa_souten_pin, Katapa_souten, FALLING);
   attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
+  attachInterrupt(stop_stick_pin, Stop_stick, FALLING);
   attachInterrupt(roller_pin, Roller, FALLING);
 
 }
@@ -205,28 +210,37 @@ void loop() {
     BLDC_y = 127;
   }
   //  右スティック左右 BLDC_r
-  int r = analogRead(r_joysti);  //足回り回転指示値
-  if (r <= r_min) {              //rが1961未満のとき
-    BLDC_r = map(r, 240, r_min, joysti_min, 126);
-    BLDC_r = constrain(BLDC_r, joysti_min, 126);
-  } else if (r_max <= r) {  //rが2059より大きいとき
-    BLDC_r = map(r, r_max, 3000, 128, joysti_max);
-    BLDC_r = constrain(BLDC_r, 128, joysti_max);
-  } else {
+  if (stop_stick == 1) {
     BLDC_r = 127;
-  }
-  //  右スティック前後 BLDC_k
-  int k = analogRead(k_joysti);  //足回り前後指示値
-
-  if (k <= k_min) {  //yが1961未満のとき
-    BLDC_k = map(k, 240, k_min, 100, 126);
-    BLDC_k = constrain(BLDC_k, 0, 126);
-  } else if (k_max <= k) {  //yが2059より大きいとき
-    BLDC_k = map(k, k_max, 3000, 128, 154);
-    BLDC_k = constrain(BLDC_k, 128, 255);
   } else {
-    BLDC_k = 127;
+    int r = analogRead(r_joysti);  //足回り回転指示値
+    if (r <= r_min) {              //rが1961未満のとき
+      BLDC_r = map(r, 240, r_min, joysti_min, 126);
+      BLDC_r = constrain(BLDC_r, joysti_min, 126);
+    } else if (r_max <= r) {  //rが2059より大きいとき
+      BLDC_r = map(r, r_max, 3000, 128, joysti_max);
+      BLDC_r = constrain(BLDC_r, 128, joysti_max);
+    } else {
+      BLDC_r = 127;
+    }
   }
+    //  右スティック前後 BLDC_k
+  if (stop_stick == 0) {
+    BLDC_k = 127;
+  } else {
+    int k = analogRead(k_joysti);  //足回り前後指示値
+
+    if (k <= k_min) {  //yが1961未満のとき
+      BLDC_k = map(k, 240, k_min, 100, 126);
+      BLDC_k = constrain(BLDC_k, 0, 126);
+    } else if (k_max <= k) {  //yが2059より大きいとき
+      BLDC_k = map(k, k_max, 3000, 128, 154);
+      BLDC_k = constrain(BLDC_k, 128, 255);
+    } else {
+      BLDC_k = 127;
+    }
+  }
+
   //  ロジャー格納　自動停止
   if ((storage == 1 or storage == 3) and (esp_timer_get_time() - now_time4) > debounceDelay1) {
     storage = (storage == 1) ? 2 : 0;
@@ -379,8 +393,7 @@ void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
     grafh_timer_active = true;
     now_time6 = esp_timer_get_time();
     now_time7 = esp_timer_get_time();
-  }
-  if (grafh == 1 and (esp_timer_get_time() - now_time6) > debounceDelay) {
+  }else if (grafh == 1 and (esp_timer_get_time() - now_time6) > debounceDelay) {
     grafh = 0;
     bitClear(LEDdata, Pa_Grafh_LED);
     now_time6 = esp_timer_get_time();
@@ -394,8 +407,7 @@ void IRAM_ATTR Belcon(void) {  //ベルコン
     Servo3 = 40;
     bitSet(LEDdata, Belcon_LED);
     now_time8 = esp_timer_get_time();
-  }
-  if (belcon == 1 and (esp_timer_get_time() - now_time8) > debounceDelay) {
+  } else if (belcon == 1 and (esp_timer_get_time() - now_time8) > debounceDelay) {
     belcon = 0;
     Servo3 = 0;
     now_time8 = esp_timer_get_time();
@@ -408,11 +420,21 @@ void IRAM_ATTR Roller(void) {
     Servo5 = 16500;
     now_time10 = esp_timer_get_time();
     bitSet(LEDdata, roller_LED);
-  }
-  if (roller == 1 and (esp_timer_get_time() - now_time10) > debounceDelay) {
+  } else if (roller == 1 and (esp_timer_get_time() - now_time10) > debounceDelay) {
     roller = 0;
     Servo5 = 0;
     now_time10 = esp_timer_get_time();
     bitClear(LEDdata, roller_LED);
+  }
+}
+void IRAM_ATTR Stop_stick(void) {
+  if (stop_stick == 0 and (esp_timer_get_time() - now_time11) > debounceDelay) {
+    stop_stick = 1;
+    bitSet(LEDdata, stop_stick_LED);
+    now_time11 = esp_timer_get_time();
+  } else if (stop_stick == 1 and (esp_timer_get_time() - now_time11) > debounceDelay) {
+    stop_stick = 0;
+    bitClear(LEDdata, stop_stick_LED);
+    now_time11 = esp_timer_get_time();
   }
 }
