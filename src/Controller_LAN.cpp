@@ -48,6 +48,7 @@ void Catapult(void);
 void Storage(void);
 void Katapa_souten(void);
 void Pa_Grafh(void);
+void Pa_GrafhReset(void);
 void Belcon(void);
 void Roller(void);
 void Stop_stick(void);
@@ -61,7 +62,7 @@ int BLDC_x = 127, BLDC_y = 127, BLDC_r = 127, BLDC_k = 127;
 volatile int Servo1 = 1500, Servo2 = 127, Servo3 = 0, Servo4 = 0, Servo5 = 0;
 volatile int solenoid = 0;
 volatile int joysti_min = 0, joysti_max = 255;
-volatile int grafh = 0;
+volatile int grafh = 0, grafhReset = 0;
 volatile int belcon = 0;
 //ピン番号
 const int gain_pin = SW_A, gain_LED = LED_A;                       //ゲイン調整 SW_A
@@ -71,7 +72,8 @@ const int catapult_pin = SW_C, catapult_LED = LED_C;               //カタパ�
 const int storage_pin = SW_E, storage_LED = LED_E;                 //ロジャー格納
 const int katapa_souten_pin = SW_F, katapa_souten_LED = LED_F;     //カタパルト装填 SW_F
 const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイスティック
-const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;               //パンタグラフ
+const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;
+const int Pa_GrafhReset_pin = SW_I, Pa_GrafhReset_LED = LED_I;               //パンタグラフ
 const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
 const int stop_stick_pin = SW_K, stop_stick_LED = LED_K;           //ストップスティック
 const int roller_pin = SW_G, roller_LED = LED_G;                   //ローラー
@@ -81,7 +83,6 @@ const int W5500_disConnect = LED_O;                                //ケーブ�
 byte mac[] = { 0x44, 0x3F, 0xCE, 0x00, 0x48, 0x24 };
 IPAddress localIP(192, 168, 0, 44);
 IPAddress robotIP(192, 168, 0, 150);
-
 const IPAddress gateway(192, 168, 0, 1);  // gatewayのIPアドレス
 const IPAddress subnet(255, 255, 255, 0); // サブネットマスク
 const IPAddress dns1(192,168,0,1);
@@ -91,8 +92,6 @@ EthernetUDP Udp;
 
 // 使用するソケット番号（W5500は0〜7の計8個）
 const uint8_t TARGET_SOCKET = 0;
-
-
 
 //チャタリング防止時間
 unsigned long now_time = 0;
@@ -112,6 +111,9 @@ unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（�
 unsigned long debounceDelay_W5500 = 1000;  // チャタリング防止時間（μs）
 unsigned int Changemillis = 500000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
 volatile bool grafh_timer_active = false;  // パンタグラフ自動OFFタイマー作動フラグ
+unsigned int ChangeREmillis = 1000000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
+volatile bool grafhReset_timer_active = false;  // パンタグラフリセットタイマー作動フラグ
+
 //LED出力
 volatile int32_t LEDdata = 0;
 void LEDOUT(byte dataPin, byte clockPin, byte nbits, uint32_t val) {
@@ -123,10 +125,6 @@ void LEDOUT(byte dataPin, byte clockPin, byte nbits, uint32_t val) {
   }
   digitalWrite(LATCHPIN, HIGH);  // 送信終了
 }
-
-
-
-
 
 void setup() {
   Serial.begin(115200);
@@ -150,6 +148,7 @@ void setup() {
   pinMode(storage_pin, INPUT_PULLUP);
   pinMode(katapa_souten_pin, INPUT_PULLUP);
   pinMode(Pa_Grafh_pin, INPUT_PULLUP);
+  pinMode(Pa_GrafhReset_pin, INPUT_PULLUP);
   pinMode(Belcon_pin, INPUT_PULLUP);
   pinMode(roller_pin, INPUT_PULLUP);
   pinMode(stop_stick_pin, INPUT_PULLUP);
@@ -173,10 +172,10 @@ void setup() {
   attachInterrupt(storage_pin, Storage, FALLING);
   attachInterrupt(katapa_souten_pin, Katapa_souten, FALLING);
   attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
+  attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
   attachInterrupt(stop_stick_pin, Stop_stick, FALLING);
   attachInterrupt(roller_pin, Roller, FALLING);
-
 }
 
 void loop() {
@@ -247,9 +246,16 @@ void loop() {
     Servo2 = 127;
     bitClear(LEDdata, storage_LED);
   }
-  if (grafh_timer_active && (esp_timer_get_time() - now_time7) > Changemillis) {  //パンタグラフボタン自動OFF
+  //パンタグラフボタン自動OFF
+  if (grafh_timer_active && (esp_timer_get_time() - now_time7) > Changemillis) {
     grafh = 0;
     bitClear(LEDdata, Pa_Grafh_LED);
+    grafh_timer_active = false;
+  }
+    //パンタグラフリセットボタン自動OFF
+  if (grafhReset_timer_active && (esp_timer_get_time() - now_time7) > ChangeREmillis) {
+    grafh = 0;
+    bitClear(LEDdata, Pa_GrafhReset_LED);
     grafh_timer_active = false;
   }
   //  WIFI(UDP)送信メッセージ生成(19桁)
@@ -261,9 +267,8 @@ void loop() {
   } else if (c == 3) {
     data = c + Servo3 * 10;
   } else if (c == 4) {
-    data = c + grafh * 10;
+    data = c + grafh * 10 + grafhReset * 100;
   }
-
 
   Udp.beginPacket(robotIP, robotPort);
   //Serial.print("\nbeginPacket.");
@@ -398,6 +403,18 @@ void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
     bitClear(LEDdata, Pa_Grafh_LED);
     now_time6 = esp_timer_get_time();
     now_time7 = esp_timer_get_time();
+  }
+}
+
+void IRAM_ATTR Pa_GrafhReset(void) {  //パンタグラフリセット
+  if (grafhReset == 0 and (esp_timer_get_time() - now_time9) > debounceDelay) {
+    grafhReset = 1;
+    bitSet(LEDdata, Pa_GrafhReset_LED);
+    now_time9 = esp_timer_get_time();
+  } else if (grafhReset == 1 and (esp_timer_get_time() - now_time9) > debounceDelay) {
+    grafhReset = 0;
+    bitClear(LEDdata, Pa_GrafhReset_LED);
+    now_time9 = esp_timer_get_time();
   }
 }
 

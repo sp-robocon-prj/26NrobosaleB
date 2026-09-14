@@ -34,8 +34,8 @@ Amen.
 const int S_RXD = 7;
 const int S_TXD = 6;
 const int SERVO_ID = 1;          // 制御対象のサーボID
-const int sts_max = 4096;        // 正転時の最大目標位置
-const int sts_min = 0;           // 逆転時の最小目標位置
+const int sts_max = 4096;        // リミット位置
+const int sts_min = 0;           // 原点位置
 const int sts_speed = 1000;      // 通常回転速度(sts3215の仕様上の最高速度は約2400〜3000)
 const int sts_speed_bk = 2500;   // 原点復帰時の高速回転速度
 const uint8_t accel = 50;        // 加速度
@@ -52,7 +52,7 @@ volatile bool is_msg_received = false;
 volatile int64_t shared_received_int = 0;
 SemaphoreHandle_t servoMutex = NULL;
 int64_t received_msg;
-int digit0 = 0, digit1 = 0;
+int digit0 = 0, digit1 = 0, digit2 = 0;
 // 64bit変数をマルチコア間保護するためのスピンロック
 portMUX_TYPE msgMux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -148,7 +148,8 @@ void loop(){
   if(msg_available){
     if (current_msg % 10 == 4) {  // 1の位が4のデータのみ処理対象
       digit0 = current_msg % 10;
-      digit1 = current_msg / 10;
+      digit1 = (current_msg / 10) % 10;
+      digit2 = current_msg / 100;
       if(xSemaphoreTake(servoMutex, pdMS_TO_TICKS(100)) == pdTRUE){
         do{
           int read_val = sts.ReadPos(SERVO_ID);
@@ -156,7 +157,13 @@ void loop(){
             break; 
           }
           round_pog = read_val & 0x0FFF; 
-          if(digit1 == 1){ 
+          if(digit2 == 1){  // grafhResetが1の時：原点復帰
+            sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
+            xSemaphoreGive(servoMutex);
+            vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
+            xSemaphoreTake(servoMutex, portMAX_DELAY);
+          }
+          if(digit1 == 1){  // grafhが1の時：次の位置へ
             int next_pos = round_pog + target_vector;  // 次の目標位置を計算
             if(next_pos >= sts_max){  // 4095(1回転)を超える場合の処理
               sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
