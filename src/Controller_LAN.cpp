@@ -46,7 +46,7 @@ void Arm_o(void);
 void Arm_c(void);
 void Catapult(void);
 void Storage(void);
-void Katapa_souten(void);
+void Katapa_souten_poll(void);
 void Pa_Grafh(void);
 void Pa_GrafhReset(void);
 void Belcon(void);
@@ -57,9 +57,13 @@ int64_t data = 0;
 int c = 1;
 int x, y, r, k;
 int x_min, y_min, r_min, k_min, x_max, y_max, r_max, k_max;
-volatile int em0 = 0, arm_o = 0, arm_c = 0, catapult_air = 0, storage = 0, katapa_souten = 0, roller = 0, stop_stick = 0;
+volatile int em0 = 0, arm_o = 0, arm_c = 0, catapult_air = 0, storage = 0, roller = 0, stop_stick = 0;
 int BLDC_x = 127, BLDC_y = 127, BLDC_r = 127, BLDC_k = 127;
 volatile int Servo1 = 1500, Servo2 = 127, Servo3 = 0, Servo4 = 0, Servo5 = 0;
+volatile int souten_state = 0;       //カタパルト装填の現在状態(0=解除, 1=装填)
+int souten_rawLevel = HIGH;          //SW_Fの前回読み取りレベル
+int souten_stableLevel = HIGH;       //30ms安定確定済みのレベル
+unsigned long souten_changeTime = 0; //レベルが最後に変化した時刻
 volatile int solenoid = 0;
 volatile int joysti_min = 0, joysti_max = 255;
 volatile int grafh = 0, grafhReset = 0;
@@ -109,6 +113,7 @@ unsigned long now_time11 = 0;
 unsigned long debounceDelay = 200000;      // チャタリング防止時間（μs）
 unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
 unsigned long debounceDelay_W5500 = 1000;  // チャタリング防止時間（μs）
+unsigned long katapaDebounce = 30000;      // カタパルト装填(SW_F)専用チャタリング防止時間（μs）※連打対応のため30ms
 unsigned int Changemillis = 500000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
 volatile bool grafh_timer_active = false;  // パンタグラフ自動OFFタイマー作動フラグ
 unsigned int ChangeREmillis = 1000000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
@@ -170,7 +175,7 @@ void setup() {
   attachInterrupt(arm_c_pin, Arm_c, FALLING);
   attachInterrupt(catapult_pin, Catapult, FALLING);
   attachInterrupt(storage_pin, Storage, FALLING);
-  attachInterrupt(katapa_souten_pin, Katapa_souten, FALLING);
+  //カタパルト装填(SW_F)はノイズ対策のため割り込みを使わずループ内でポーリングする
   attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
   attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
@@ -186,6 +191,7 @@ void loop() {
     bitSet(LEDdata, W5500_disConnect);
   }
 
+  Katapa_souten_poll();  //カタパルト装填(SW_F)の状態更新(ポーリング)
   //  左スティック左右 BLDC_x
   int x = analogRead(x_joysti);  //足回り前後指示値
   if (x <= x_min) {              //yが1961未満のとき
@@ -377,17 +383,26 @@ void IRAM_ATTR Storage(void) {  //空転機構
   }
 }
 
-void IRAM_ATTR Katapa_souten(void) {                                                //カタパルト装填(装填)
-  if (katapa_souten == 0 and (esp_timer_get_time() - now_time5) > debounceDelay) {  //ON SW_F
-    Servo4 = 40;
-    katapa_souten = 1;
-    bitSet(LEDdata, katapa_souten_LED);
-    now_time5 = esp_timer_get_time();
-  } else if (katapa_souten == 1 and (esp_timer_get_time() - now_time5) > debounceDelay) {  //OFF SW_F
-    katapa_souten = 0;
-    Servo4 = 0;
-    bitClear(LEDdata, katapa_souten_LED);
-    now_time5 = esp_timer_get_time();
+void Katapa_souten_poll(void) {                                                     //カタパルト装填 SW_F(ポーリング式)
+  //レベル確認型デバウンス:変化が30ms安定し続けた時だけ状態を確定する
+  //→幅30ms未満のグリッチ(EMI/スイッチ劣化)では絶対に状態が変わらないため
+  //  「ノイズを拾って装填したままスタック」が起きない
+  int level = digitalRead(katapa_souten_pin);
+  unsigned long now_us = esp_timer_get_time();
+  if (level != souten_rawLevel) {           //レベル変化を検出したら時計をリセット
+    souten_rawLevel = level;
+    souten_changeTime = now_us;
+  } else if (level != souten_stableLevel && (now_us - souten_changeTime) > katapaDebounce) {
+    souten_stableLevel = level;             //30ms安定したので確定
+    if (level == LOW) {                     //押している(装填)
+      souten_state = 1;
+      Servo4 = 40;
+      bitSet(LEDdata, katapa_souten_LED);
+    } else {                                //離した(解除)
+      souten_state = 0;
+      Servo4 = 0;
+      bitClear(LEDdata, katapa_souten_LED);
+    }
   }
 }
 
