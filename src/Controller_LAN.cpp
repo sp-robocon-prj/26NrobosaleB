@@ -308,7 +308,7 @@ void IRAM_ATTR Arm_o(void) {  //吉成アームopen
   if (arm_o == 0 and (esp_timer_get_time() - now_time1) > debounceDelay) {
     bitSet(LEDdata, arm_o_LED);
     arm_o = 1;
-    Servo1 = 1540;
+    Servo1 = 1600;
     now_time1 = esp_timer_get_time();
   } else if (arm_o == 1 and (esp_timer_get_time() - now_time1) > debounceDelay) {
     bitClear(LEDdata, arm_o_LED);
@@ -331,7 +331,7 @@ void IRAM_ATTR Arm_c(void) {  //吉成アームclose
   if (arm_c == 0 and (esp_timer_get_time() - now_time2) > debounceDelay) {
     bitSet(LEDdata, arm_c_LED);
     arm_c = 1;
-    Servo1 = 1460;
+    Servo1 = 1400;
     now_time2 = esp_timer_get_time();
   } else if (arm_c == 1 and (esp_timer_get_time() - now_time2) > debounceDelay) {
     bitClear(LEDdata, arm_c_LED);

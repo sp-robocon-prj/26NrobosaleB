@@ -145,7 +145,9 @@ void setup() {
   pinMode(M2b, OUTPUT);
   pinMode(M3b, OUTPUT);
   pinMode(M4a, OUTPUT);
+  pinMode(M4b, OUTPUT);
 
+  digitalWrite(M4b, HIGH);//サレンちゃんの目ん玉
   ledcAttach(M4a, 800, 8);
   ledcAttach(M3b, 800, 8);
   ledcAttach(M2a, 800, 8);
@@ -245,6 +247,7 @@ void loop() {
     ledcWrite(M4a, 0);
   }
 
+  
   vTaskDelay(pdMS_TO_TICKS(1));
 
 
