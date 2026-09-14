@@ -110,6 +110,7 @@ unsigned long now_time8 = 0;
 unsigned long now_time9 = 0;
 unsigned long now_time10 = 0;
 unsigned long now_time11 = 0;
+unsigned long now_time12 = 0;
 unsigned long debounceDelay = 200000;      // チャタリング防止時間（μs）
 unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
 unsigned long debounceDelay_W5500 = 1000;  // チャタリング防止時間（μs）
@@ -259,10 +260,10 @@ void loop() {
     grafh_timer_active = false;
   }
     //パンタグラフリセットボタン自動OFF
-  if (grafhReset_timer_active && (esp_timer_get_time() - now_time7) > ChangeREmillis) {
-    grafh = 0;
+  if (grafhReset_timer_active && (esp_timer_get_time() - now_time12) > ChangeREmillis) {
+    grafhReset = 0;
     bitClear(LEDdata, Pa_GrafhReset_LED);
-    grafh_timer_active = false;
+    grafhReset_timer_active = false;
   }
   //  WIFI(UDP)送信メッセージ生成(19桁)
   LEDOUT(DATAPIN, CLOCKPIN, 16, LEDdata);
@@ -372,12 +373,12 @@ void IRAM_ATTR Storage(void) {  //空転機構
   if (storage == 0 and (esp_timer_get_time() - now_time4) > debounceDelay) {
     storage = 1;
     bitSet(LEDdata, storage_LED);
-    Servo2 = 159;  //127+32
+    Servo2 = 95;  //127-32
     now_time4 = esp_timer_get_time();
   } else if (storage == 2 and (esp_timer_get_time() - now_time4) > debounceDelay) {
     storage = 3;
     bitSet(LEDdata, storage_LED);
-    Servo2 = 95;  //127-32
+    Servo2 = 159;  //127+32
 
     now_time4 = esp_timer_get_time();
   }
@@ -423,11 +424,14 @@ void IRAM_ATTR Pa_GrafhReset(void) {  //パンタグラフリセット
   if (grafhReset == 0 and (esp_timer_get_time() - now_time9) > debounceDelay) {
     grafhReset = 1;
     bitSet(LEDdata, Pa_GrafhReset_LED);
+    grafhReset_timer_active = true;
     now_time9 = esp_timer_get_time();
+    now_time12 = esp_timer_get_time();
   } else if (grafhReset == 1 and (esp_timer_get_time() - now_time9) > debounceDelay) {
     grafhReset = 0;
     bitClear(LEDdata, Pa_GrafhReset_LED);
     now_time9 = esp_timer_get_time();
+    now_time12 = esp_timer_get_time();
   }
 }
 
