@@ -389,10 +389,8 @@ void Katapa_souten_poll(void) {                                                 
   //  「ノイズを拾って装填したままスタック」が起きない
   int level = digitalRead(katapa_souten_pin);
   unsigned long now_us = esp_timer_get_time();
-  if (level != souten_rawLevel) {           //レベル変化を検出したら時計をリセット
-    souten_rawLevel = level;
-    souten_changeTime = now_us;
-  } else if (level != souten_stableLevel && (now_us - souten_changeTime) > katapaDebounce) {
+  if (level != souten_stableLevel && (now_us - souten_changeTime) > katapaDebounce) {
+    souten_changeTime = now_us;  //レベルが変化してから30ms経過したので確定
     souten_stableLevel = level;             //30ms安定したので確定
     if (level == LOW) {                     //押している(装填)
       souten_state = 1;
@@ -436,7 +434,7 @@ void IRAM_ATTR Pa_GrafhReset(void) {  //パンタグラフリセット
 void IRAM_ATTR Belcon(void) {  //ベルコン
   if (belcon == 0 and (esp_timer_get_time() - now_time8) > debounceDelay) {
     belcon = 1;
-    Servo3 = 40;
+    Servo3 = 50;
     bitSet(LEDdata, Belcon_LED);
     now_time8 = esp_timer_get_time();
   } else if (belcon == 1 and (esp_timer_get_time() - now_time8) > debounceDelay) {
