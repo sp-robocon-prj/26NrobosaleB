@@ -34,14 +34,24 @@ Amen.
 const int S_RXD = 7;
 const int S_TXD = 6;
 const int SERVO_ID = 1;          // 制御対象のサーボID
-const int sts_max = 4096;        // リミット位置
+const int sts_max = 3900;        // リミット位置
 const int sts_min = 0;           // 原点位置
 const int sts_speed = 1000;      // 通常回転速度(sts3215の仕様上の最高速度は約2400〜3000)
 const int sts_speed_bk = 2500;   // 原点復帰時の高速回転速度
 const uint8_t accel = 50;        // 加速度
 const uint8_t accel_bk = 100;    // 原点復帰時の加速度
 int round_pog = 0;               // 現在位置
-int target_vector = 292;         // 移動量
+int target_vector = 292;         // 通常移動量
+int downround = 13;                              // 減衰量 
+int downcounter = 0;                             // 減衰カウンタ
+int down_max = 10;                               // 減衰カウンタの最大値
+int adjustment_down = 6;                         // 調整済減衰値
+int downpog = 0;                                 // 通常減衰量
+int adjustment_vector = 0;                       // 調整済み減衰量
+int adjustment_pog00 = 4, adjustment_pog01 = 7;  // 減衰カウンタの調整ポジション
+int interference_down;                           // 減衰ポジションの干渉値
+int interference_vector = 0;                     // 調整値の総和
+int downsum = 0;                                 // 総減衰値
 unsigned long breaktime = 0;
 SMS_STS sts;
 TaskHandle_t Core0TaskHandle = NULL;
@@ -105,7 +115,6 @@ void twai_receive_task(void *arg){
     // 通常受信
     if(twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK){
       for(int i = 0; i < rx_msg.data_length_code; i++){ }
-      Serial.println();
       int64_t temp_msg = 0;
       memcpy(&temp_msg, rx_msg.data, (rx_msg.data_length_code > 8) ? 8 : rx_msg.data_length_code);
       // クリティカルセクションで64bit代入を保護
@@ -119,15 +128,27 @@ void twai_receive_task(void *arg){
   }
 }
 
+// これを簡略したやーつ
+// int next_pos = round_pog + target_vector - (downcounter / adjustment_pog00 + downcounter / adjustment_pog01 - downcounter / interference_down) * adjustment_down - (downcounter - (downcounter / adjustment_pog00 + downcounter / adjustment_pog01 - downcounter / interference_down)) * downround;  // 次の目標位置を計算
+int NextPog(int current_pog, int downcounter){ 
+  adjustment_vector = (downcounter / adjustment_pog00 + downcounter / adjustment_pog01) * adjustment_down;  // 調整済み移動量を計算
+  interference_vector = (downcounter / interference_down) * adjustment_down;  // 干渉値を計算
+  downpog = (downcounter - (downcounter / adjustment_pog00 + downcounter / adjustment_pog01 - downcounter / interference_down)) * downround;  // 減衰量を計算
+  downsum = downpog + adjustment_vector - interference_vector;  // 総減衰量を計算
+  int Next_pos = current_pog + target_vector - downsum;  // 次の目標位置を計算
+  return Next_pos;
+}
+
 void setup(){
   Serial.begin(115200);
   Serial1.begin(1000000, SERIAL_8N1, S_RXD, S_TXD);
   sts.pSerial = &Serial1;
+  interference_down = adjustment_pog00 * adjustment_pog01;  // 減衰値の総和を計算
   servoMutex = xSemaphoreCreateMutex();
   vTaskDelay(pdMS_TO_TICKS(100));
   twai_init();
   xTaskCreatePinnedToCore(twai_receive_task, "TWAI_RX_TASK", 4096, NULL, 10, &twai_rx_task_handle, 0);
-  xTaskCreate(BGTask, "ServoReadTask", 4096, NULL, 1, &Core0TaskHandle);
+  xTaskCreate(BGTask, "ServoReadTask", sts_max, NULL, 1, &Core0TaskHandle);
   if (xSemaphoreTake(servoMutex, pdMS_TO_TICKS(500)) == pdTRUE) {  //起動時初期位置（0）へ復帰させる
     sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
     xSemaphoreGive(servoMutex);
@@ -159,19 +180,26 @@ void loop(){
           round_pog = read_val & 0x0FFF; 
           if(digit2 == 1){  // grafhResetが1の時：原点復帰
             sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
+            downcounter = 0;
             xSemaphoreGive(servoMutex);
             vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
             xSemaphoreTake(servoMutex, portMAX_DELAY);
           }
           if(digit1 == 1){  // grafhが1の時：次の位置へ
-            int next_pos = round_pog + target_vector;  // 次の目標位置を計算
+            int next_pos = NextPog(round_pog, downcounter);
             if(next_pos >= sts_max){  // 4095(1回転)を超える場合の処理
               sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
               xSemaphoreGive(servoMutex);
               vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
+              downcounter = 0;
               xSemaphoreTake(servoMutex, portMAX_DELAY);
             }else{  //通常移動
               sts.WritePosEx(SERVO_ID, next_pos, sts_speed, accel);
+              if(downcounter < down_max){
+                downcounter++;
+              }else{
+                downcounter = down_max;
+              }
               xSemaphoreGive(servoMutex);
               vTaskDelay(pdMS_TO_TICKS(500)); //移動のための待機
               xSemaphoreTake(servoMutex, portMAX_DELAY);
