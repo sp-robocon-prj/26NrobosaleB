@@ -434,7 +434,7 @@ void IRAM_ATTR Pa_GrafhReset(void) {  //パンタグラフリセット
 void IRAM_ATTR Belcon(void) {  //ベルコン
   if (belcon == 0 and (esp_timer_get_time() - now_time8) > debounceDelay) {
     belcon = 1;
-    Servo3 = 50;
+    Servo3 = 45;
     bitSet(LEDdata, Belcon_LED);
     now_time8 = esp_timer_get_time();
   } else if (belcon == 1 and (esp_timer_get_time() - now_time8) > debounceDelay) {
