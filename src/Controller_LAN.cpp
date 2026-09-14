@@ -372,12 +372,12 @@ void IRAM_ATTR Storage(void) {  //空転機構
   if (storage == 0 and (esp_timer_get_time() - now_time4) > debounceDelay) {
     storage = 1;
     bitSet(LEDdata, storage_LED);
-    Servo2 = 95;  //127-32
+    Servo2 = 159;  //127+32
     now_time4 = esp_timer_get_time();
   } else if (storage == 2 and (esp_timer_get_time() - now_time4) > debounceDelay) {
     storage = 3;
     bitSet(LEDdata, storage_LED);
-    Servo2 = 159;  //127+32
+    Servo2 = 95;  //127-32
 
     now_time4 = esp_timer_get_time();
   }
