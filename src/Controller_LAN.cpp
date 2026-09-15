@@ -47,7 +47,9 @@ void Arm_c(void);
 void Catapult(void);
 void Storage(void);
 void Katapa_souten_poll(void);
-void Pa_Grafh(void);
+void Pa_Grafh_lowup(void);
+void Pa_Grafh_speedup(void);
+void Pa_Grafh_down(void);
 void Pa_GrafhReset(void);
 void Belcon(void);
 void Roller(void);
@@ -67,7 +69,10 @@ int souten_stableLevel = HIGH;       //30ms安定確定済みのレベル
 unsigned long souten_changeTime = 0; //レベルが最後に変化した時刻
 volatile int solenoid = 0;
 volatile int joysti_min = 0, joysti_max = 255;
-volatile int grafh = 0, grafhReset = 0;
+volatile int grafh_lowup = 0, grafh_speedup = 0, grafh_down = 0, grafhReset = 0;
+int grafh_lowupLevel = HIGH, grafh_speedupLevel = HIGH, grafh_downLevel = HIGH;
+int grafh_lowup_stateLevel = HIGH, grafh_speedup_stateLevel = HIGH, grafh_down_stateLevel = HIGH;
+int grafh_lowup_SWtime = 0, grafh_speedup_SWtime = 0, grafh_down_SWtime = 0;
 volatile int belcon = 0;
 //ピン番号
 const int gain_pin = SW_A, gain_LED = LED_A;                       //ゲイン調整 SW_A
@@ -77,7 +82,9 @@ const int catapult_pin = SW_C, catapult_LED = LED_C;               //カタパ�
 const int storage_pin = SW_E, storage_LED = LED_E;                 //ロジャー格納
 const int katapa_souten_pin = SW_F, katapa_souten_LED = LED_F;     //カタパルト装填 SW_F
 const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイスティック
-const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;
+const int Pa_Grafh_lowup_pin = SW_G, Pa_Grafh_lowup_LED = LED_G;
+const int Pa_Grafh_speedup_pin = SW_K, Pa_Grafh_speedup_LED = LED_K;
+const int Pa_Grafh_down_pin = SW_J, Pa_Grafh_down_LED = LED_J;
 const int Pa_GrafhReset_pin = SW_I, Pa_GrafhReset_LED = LED_I;               //パンタグラフ
 const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
 const int roller_pin = SW_H, roller_LED = LED_H;                   //ローラー
@@ -117,8 +124,7 @@ unsigned long debounceDelay = 200000;      // チャタリング防止時間（�
 unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
 unsigned long debounceDelay2 = 100000;    // チャタリング防止時間（μs）
 unsigned long katapaDebounce = 30000;      // カタパルト装填(SW_F)専用チャタリング防止時間（μs）※連打対応のため30ms
-unsigned int Changemillis = 500000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
-volatile bool grafh_timer_active = false;  // パンタグラフ自動OFFタイマー作動フラグ
+unsigned int grafhmillis = 500000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
 unsigned int ChangeREmillis = 1000000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
 volatile bool grafhReset_timer_active = false;  // パンタグラフリセットタイマー作動フラグ
 
@@ -155,7 +161,9 @@ void setup() {
   pinMode(catapult_pin, INPUT_PULLUP);
   pinMode(storage_pin, INPUT_PULLUP);
   pinMode(katapa_souten_pin, INPUT_PULLUP);
-  pinMode(Pa_Grafh_pin, INPUT_PULLUP);
+  pinMode(Pa_Grafh_lowup_pin, INPUT_PULLUP);
+  pinMode(Pa_Grafh_speedup_pin, INPUT_PULLUP);
+  pinMode(Pa_Grafh_down_pin, INPUT_PULLUP);
   pinMode(Pa_GrafhReset_pin, INPUT_PULLUP);
   pinMode(Belcon_pin, INPUT_PULLUP);
   pinMode(roller_pin, INPUT_PULLUP);
@@ -180,7 +188,6 @@ void setup() {
   attachInterrupt(catapult_pin, Catapult, FALLING);
   attachInterrupt(storage_pin, Storage, FALLING);
   //カタパルト装填(SW_F)はノイズ対策のため割り込みを使わずループ内でポーリングする
-  attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
   attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
   attachInterrupt(roller_pin, Roller, FALLING);
@@ -251,12 +258,6 @@ void loop() {
     Servo2 = 127;
     bitClear(LEDdata, storage_LED);
   }
-  //パンタグラフボタン自動OFF
-  if (grafh_timer_active && (esp_timer_get_time() - now_time7) > Changemillis) {
-    grafh = 0;
-    bitClear(LEDdata, Pa_Grafh_LED);
-    grafh_timer_active = false;
-  }
     //パンタグラフリセットボタン自動OFF
   if (grafhReset_timer_active && (esp_timer_get_time() - now_time12) > ChangeREmillis) {
     grafhReset = 0;
@@ -272,7 +273,7 @@ void loop() {
   } else if (c == 3) {
     data = c + Servo3 * 10;
   } else if (c == 4) {
-    data = c + grafh * 10 + grafhReset * 100;
+    data = c + grafh_lowup * 10 + grafh_speedup * 100 + grafh_down * 1000 + grafhReset * 10000;
   }
 
   Udp.beginPacket(robotIP, robotPort);
@@ -402,18 +403,51 @@ void Katapa_souten_poll(void) {                                                 
   }
 }
 
-void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
-  if (grafh == 0 and (esp_timer_get_time() - now_time6) > debounceDelay) {
-    bitSet(LEDdata, Pa_Grafh_LED);
-    grafh = 1;
-    grafh_timer_active = true;
-    now_time6 = esp_timer_get_time();
-    now_time7 = esp_timer_get_time();
-  }else if (grafh == 1 and (esp_timer_get_time() - now_time6) > debounceDelay) {
-    grafh = 0;
-    bitClear(LEDdata, Pa_Grafh_LED);
-    now_time6 = esp_timer_get_time();
-    now_time7 = esp_timer_get_time();
+void IRAM_ATTR Pa_Grafh_lowup(void) {  //パンタグラフ小上昇
+  int level00 = digitalRead(Pa_Grafh_lowup_pin);
+  unsigned long now_us00 = esp_timer_get_time();
+  if (level00 != grafh_lowupLevel && (now_us00 - grafh_lowup_SWtime) > grafhmillis) {
+    grafh_lowup_SWtime = now_us00;  //レベルが変化してから50ms経過したので確定
+    grafh_lowupLevel = level00;             //50ms安定したので確定
+    if (level00 == LOW) {                     //押している(装填)
+      grafh_lowup = 1;
+      bitSet(LEDdata, Pa_Grafh_lowup_LED);
+    } else {                                //離した(解除)
+      grafh_lowup = 0;
+      bitClear(LEDdata, Pa_Grafh_lowup_LED);
+    }
+  }
+}
+
+void IRAM_ATTR Pa_Grafh_speedup(void) {  //パンタグラフ速上昇
+  int level01 = digitalRead(Pa_Grafh_speedup_pin);
+  unsigned long now_us01 = esp_timer_get_time();
+  if (level01 != grafh_speedupLevel && (now_us01 - grafh_speedup_SWtime) > grafhmillis) {
+    grafh_speedup_SWtime = now_us01;  //レベルが変化してから50ms経過したので確定
+    grafh_speedupLevel = level01;             //50ms安定したので確定
+    if (level01 == LOW) {                     //押している(装填)
+      grafh_speedup = 1;
+      bitSet(LEDdata, Pa_Grafh_speedup_LED);
+    } else {                                //離した(解除)
+      grafh_speedup = 0;
+      bitClear(LEDdata, Pa_Grafh_speedup_LED);
+    }
+  }
+}
+
+void IRAM_ATTR Pa_Grafh_down(void) {  //パンタグラフ小下降
+  int level02 = digitalRead(Pa_Grafh_down_pin);
+  unsigned long now_us02 = esp_timer_get_time();
+  if (level02 != grafh_downLevel && (now_us02 - grafh_down_SWtime) > grafhmillis) {
+    grafh_down_SWtime = now_us02;  //レベルが変化してから50ms経過したので確定
+    grafh_downLevel = level02;             //50ms安定したので確定
+    if (level02 == LOW) {                     //押している(装填)
+      grafh_down = 1;
+      bitSet(LEDdata, Pa_Grafh_down_LED);
+    } else {                                //離した(解除)
+      grafh_down = 0;
+      bitClear(LEDdata, Pa_Grafh_down_LED);
+    }
   }
 }
 
