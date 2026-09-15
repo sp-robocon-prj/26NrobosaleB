@@ -51,6 +51,8 @@ void Pa_Grafh(void);
 void Pa_GrafhReset(void);
 void Belcon(void);
 void Roller(void);
+void Uproller(void);
+void Downroller(void);
 //変数
 int64_t data = 0;
 int c = 1;
@@ -78,8 +80,9 @@ const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイ�
 const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;
 const int Pa_GrafhReset_pin = SW_I, Pa_GrafhReset_LED = LED_I;               //パンタグラフ
 const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
-const int roller_pin = SW_G, roller_LED = LED_G;                   //ローラー
-const int W5500_baffer = LED_P;                                    //バッファエラー
+const int roller_pin = SW_H, roller_LED = LED_H;                   //ローラー
+const int Uproller_pin = SW_M, Uproller_LED = LED_M;             //アップローラー
+const int Downroller_pin = SW_N, Downroller_LED = LED_N;         //ダウンローラー
 const int W5500_disConnect = LED_O;                                //ケーブル接続確認
 
 byte mac[] = { 0x44, 0x3F, 0xCE, 0x00, 0x48, 0x24 };
@@ -109,9 +112,10 @@ unsigned long now_time9 = 0;
 unsigned long now_time10 = 0;
 unsigned long now_time11 = 0;
 unsigned long now_time12 = 0;
+unsigned long now_time13 = 0;
 unsigned long debounceDelay = 200000;      // チャタリング防止時間（μs）
 unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
-unsigned long debounceDelay_W5500 = 1000;  // チャタリング防止時間（μs）
+unsigned long debounceDelay2 = 100000;    // チャタリング防止時間（μs）
 unsigned long katapaDebounce = 30000;      // カタパルト装填(SW_F)専用チャタリング防止時間（μs）※連打対応のため30ms
 unsigned int Changemillis = 500000;        // パンタグラフ自動OFFにする時間100msをマイクロ秒（μs）で定義
 volatile bool grafh_timer_active = false;  // パンタグラフ自動OFFタイマー作動フラグ
@@ -155,6 +159,8 @@ void setup() {
   pinMode(Pa_GrafhReset_pin, INPUT_PULLUP);
   pinMode(Belcon_pin, INPUT_PULLUP);
   pinMode(roller_pin, INPUT_PULLUP);
+  pinMode(Uproller_pin, INPUT_PULLUP);
+  pinMode(Downroller_pin, INPUT_PULLUP);
   y = analogRead(y_joysti);  //足回り前後指示値
   x = analogRead(x_joysti);  //足回り左右指示値
   r = analogRead(r_joysti);  //足回り回転指示値
@@ -178,6 +184,8 @@ void setup() {
   attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
   attachInterrupt(roller_pin, Roller, FALLING);
+  attachInterrupt(Uproller_pin, Uproller, FALLING);
+  attachInterrupt(Downroller_pin, Downroller, FALLING);
 }
 
 void loop() {
@@ -228,7 +236,7 @@ void loop() {
   int k = analogRead(k_joysti);  //足回り前後指示値
 
   if (k <= k_min) {  //yが1961未満のとき
-    BLDC_k = map(k, 240, k_min, 76, 126);
+    BLDC_k = map(k, 240, k_min, 56, 126);
     BLDC_k = constrain(BLDC_k, 0, 126);
   } else if (k_max <= k) {  //yが2059より大きいとき
     BLDC_k = map(k, k_max, 3000, 128, 178);
@@ -276,7 +284,6 @@ void loop() {
     Serial.print("\nSend: ");
     Serial.println(data);
 */
-  bitClear(LEDdata, W5500_baffer);
   c++;
   if (c == 5) {
     c = 1;
@@ -449,5 +456,24 @@ void IRAM_ATTR Roller(void) {
     Servo5 = 0;
     now_time10 = esp_timer_get_time();
     bitClear(LEDdata, roller_LED);
+    bitClear(LEDdata, Uproller_LED);
+    bitClear(LEDdata, Downroller_LED);
+  }
+}
+void IRAM_ATTR Uproller(void) {
+  if ((esp_timer_get_time() - now_time11) > debounceDelay2) {
+    Servo5 += 350;
+    now_time11 = esp_timer_get_time();
+    bitSet(LEDdata, Uproller_LED);
+    bitClear(LEDdata, Downroller_LED);
+  }
+}
+void IRAM_ATTR Downroller(void) {
+  if ((esp_timer_get_time() - now_time13) > debounceDelay2) {
+    Servo5 -= 350;
+    if(Servo5 < 0) Servo5 = 0;
+    now_time13 = esp_timer_get_time();
+    bitSet(LEDdata, Downroller_LED);
+    bitClear(LEDdata, Uproller_LED);
   }
 }
