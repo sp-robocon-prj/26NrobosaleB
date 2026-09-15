@@ -2,7 +2,7 @@
 
 int close0 = 127, close1;
 int rjor0 = 127, rjor1, katapa = 0, belcon = 0;
-
+const int limit_high_pin = 7, limit_low_pin = 21;
 
 //------------------------------------------------------
 //CAN通信関連設定
@@ -12,7 +12,7 @@ int rjor0 = 127, rjor1, katapa = 0, belcon = 0;
 // CANピン設定
 #define TWAI_TX_PIN GPIO_NUM_5
 #define TWAI_RX_PIN GPIO_NUM_4
-const int STBY = 21;  //6
+//const int STBY = 21;  //6
 
 //CAN_ID(0~2047の範囲で入力　IDは小さいほど優先度が高くなる)
 int CAN_ID = 300;  //0x???(16進数)
@@ -146,6 +146,8 @@ void setup() {
   pinMode(M3b, OUTPUT);
   pinMode(M4a, OUTPUT);
   pinMode(M4b, OUTPUT);
+  pinMode(limit_high_pin, INPUT_PULLUP);
+  pinMode(limit_low_pin, INPUT_PULLUP);
 
   digitalWrite(M4b, HIGH);//サレンちゃんの目ん玉
   ledcAttach(M4a, 800, 8);
@@ -163,9 +165,9 @@ void setup() {
   ledcWrite(M2b, 0);
 
 
-  pinMode(STBY, OUTPUT);    //CANレシーバーSTBY
+/*  pinMode(STBY, OUTPUT);    //CANレシーバーSTBY
   digitalWrite(STBY, LOW);  //スリープ解除
-
+*/
   //PWMピン設定はモータ出力処理部で設定
 
 
@@ -221,18 +223,23 @@ void loop() {
   if (rjor0 < 127) {
     rjor1 = map(rjor0, 0, 126, 255, 1);
     rjor1 = constrain(rjor1, 0, 254);
+    if(digitalRead(limit_low_pin) == HIGH){
+      rjor1 = 0;
+    }
     ledcWrite(M2a, 0);
     ledcWrite(M2b, rjor1);
   } else if (127 < rjor0) {
     rjor1 = map(rjor0, 128, 255, 1, 255);
     rjor1 = constrain(rjor1, 1, 254);
+    if(digitalRead(limit_high_pin) == HIGH){
+      rjor1 = 0;
+    }
     ledcWrite(M2b, 0);
     ledcWrite(M2a, rjor1);
   } else {
     ledcWrite(M2a, 0);
     ledcWrite(M2b, 0);
   }
-
   // ベルコン
   if (belcon > 0) {
     ledcWrite(M3b, belcon);
