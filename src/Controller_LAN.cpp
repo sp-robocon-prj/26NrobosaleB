@@ -51,7 +51,6 @@ void Pa_Grafh(void);
 void Pa_GrafhReset(void);
 void Belcon(void);
 void Roller(void);
-void Stop_stick(void);
 //変数
 int64_t data = 0;
 int c = 1;
@@ -79,7 +78,6 @@ const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイ�
 const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;
 const int Pa_GrafhReset_pin = SW_I, Pa_GrafhReset_LED = LED_I;               //パンタグラフ
 const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
-const int stop_stick_pin = SW_K, stop_stick_LED = LED_K;           //ストップスティック
 const int roller_pin = SW_G, roller_LED = LED_G;                   //ローラー
 const int W5500_baffer = LED_P;                                    //バッファエラー
 const int W5500_disConnect = LED_O;                                //ケーブル接続確認
@@ -157,7 +155,6 @@ void setup() {
   pinMode(Pa_GrafhReset_pin, INPUT_PULLUP);
   pinMode(Belcon_pin, INPUT_PULLUP);
   pinMode(roller_pin, INPUT_PULLUP);
-  pinMode(stop_stick_pin, INPUT_PULLUP);
   y = analogRead(y_joysti);  //足回り前後指示値
   x = analogRead(x_joysti);  //足回り左右指示値
   r = analogRead(r_joysti);  //足回り回転指示値
@@ -180,7 +177,6 @@ void setup() {
   attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
   attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
-  attachInterrupt(stop_stick_pin, Stop_stick, FALLING);
   attachInterrupt(roller_pin, Roller, FALLING);
 }
 
@@ -216,35 +212,29 @@ void loop() {
     BLDC_y = 127;
   }
   //  右スティック左右 BLDC_r
-  if (stop_stick == 1) {
-    BLDC_r = 127;
+
+  int r = analogRead(r_joysti);  //足回り回転指示値
+  if (r <= r_min) {              //rが1961未満のとき
+    BLDC_r = map(r, 240, r_min, joysti_min, 126);
+    BLDC_r = constrain(BLDC_r, joysti_min, 126);
+  } else if (r_max <= r) {  //rが2059より大きいとき
+    BLDC_r = map(r, r_max, 3000, 128, joysti_max);
+    BLDC_r = constrain(BLDC_r, 128, joysti_max);
   } else {
-    int r = analogRead(r_joysti);  //足回り回転指示値
-    if (r <= r_min) {              //rが1961未満のとき
-      BLDC_r = map(r, 240, r_min, joysti_min, 126);
-      BLDC_r = constrain(BLDC_r, joysti_min, 126);
-    } else if (r_max <= r) {  //rが2059より大きいとき
-      BLDC_r = map(r, r_max, 3000, 128, joysti_max);
-      BLDC_r = constrain(BLDC_r, 128, joysti_max);
-    } else {
-      BLDC_r = 127;
-    }
+    BLDC_r = 127;
   }
     //  右スティック前後 BLDC_k
-  if (stop_stick == 0) {
-    BLDC_k = 127;
-  } else {
-    int k = analogRead(k_joysti);  //足回り前後指示値
 
-    if (k <= k_min) {  //yが1961未満のとき
-      BLDC_k = map(k, 240, k_min, 100, 126);
-      BLDC_k = constrain(BLDC_k, 0, 126);
-    } else if (k_max <= k) {  //yが2059より大きいとき
-      BLDC_k = map(k, k_max, 3000, 128, 154);
-      BLDC_k = constrain(BLDC_k, 128, 255);
-    } else {
-      BLDC_k = 127;
-    }
+  int k = analogRead(k_joysti);  //足回り前後指示値
+
+  if (k <= k_min) {  //yが1961未満のとき
+    BLDC_k = map(k, 240, k_min, 76, 126);
+    BLDC_k = constrain(BLDC_k, 0, 126);
+  } else if (k_max <= k) {  //yが2059より大きいとき
+    BLDC_k = map(k, k_max, 3000, 128, 178);
+    BLDC_k = constrain(BLDC_k, 128, 255);
+  } else {
+    BLDC_k = 127;    
   }
 
   //  ロジャー格納　自動停止
@@ -459,16 +449,5 @@ void IRAM_ATTR Roller(void) {
     Servo5 = 0;
     now_time10 = esp_timer_get_time();
     bitClear(LEDdata, roller_LED);
-  }
-}
-void IRAM_ATTR Stop_stick(void) {
-  if (stop_stick == 0 and (esp_timer_get_time() - now_time11) > debounceDelay) {
-    stop_stick = 1;
-    bitSet(LEDdata, stop_stick_LED);
-    now_time11 = esp_timer_get_time();
-  } else if (stop_stick == 1 and (esp_timer_get_time() - now_time11) > debounceDelay) {
-    stop_stick = 0;
-    bitClear(LEDdata, stop_stick_LED);
-    now_time11 = esp_timer_get_time();
   }
 }
