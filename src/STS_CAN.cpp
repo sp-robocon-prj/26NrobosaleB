@@ -22,7 +22,6 @@ but deliver us from evil.
 Amen. 
 アーメン 
 */
-
 //神頼み
 
 #include <Arduino.h>
