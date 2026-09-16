@@ -204,6 +204,10 @@ void loop() {
   }
 
   Katapa_souten_poll();  //カタパルト装填(SW_F)の状態更新(ポーリング)
+  Pa_Grafh_lowup();
+  Pa_Grafh_speedup();
+  Pa_Grafh_down();
+  
   //  左スティック左右 BLDC_x
   int x = analogRead(x_joysti);  //足回り前後指示値
   if (x <= x_min) {              //yが1961未満のとき
@@ -403,7 +407,7 @@ void Katapa_souten_poll(void) {                                                 
   }
 }
 
-void IRAM_ATTR Pa_Grafh_lowup(void) {  //パンタグラフ小上昇
+void Pa_Grafh_lowup(void) {  //パンタグラフ小上昇
   int level00 = digitalRead(Pa_Grafh_lowup_pin);
   unsigned long now_us00 = esp_timer_get_time();
   if (level00 != grafh_lowupLevel && (now_us00 - grafh_lowup_SWtime) > grafhmillis) {
@@ -419,7 +423,7 @@ void IRAM_ATTR Pa_Grafh_lowup(void) {  //パンタグラフ小上昇
   }
 }
 
-void IRAM_ATTR Pa_Grafh_speedup(void) {  //パンタグラフ速上昇
+void Pa_Grafh_speedup(void) {  //パンタグラフ速上昇
   int level01 = digitalRead(Pa_Grafh_speedup_pin);
   unsigned long now_us01 = esp_timer_get_time();
   if (level01 != grafh_speedupLevel && (now_us01 - grafh_speedup_SWtime) > grafhmillis) {
@@ -435,7 +439,7 @@ void IRAM_ATTR Pa_Grafh_speedup(void) {  //パンタグラフ速上昇
   }
 }
 
-void IRAM_ATTR Pa_Grafh_down(void) {  //パンタグラフ小下降
+void Pa_Grafh_down(void) {  //パンタグラフ小下降
   int level02 = digitalRead(Pa_Grafh_down_pin);
   unsigned long now_us02 = esp_timer_get_time();
   if (level02 != grafh_downLevel && (now_us02 - grafh_down_SWtime) > grafhmillis) {

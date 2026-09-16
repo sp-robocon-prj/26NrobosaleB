@@ -172,7 +172,7 @@ void loop(){
             int next_pos = round_pog - downround;  // 次の目標位置を計算
             sts.WritePosEx(SERVO_ID, next_pos, sts_bkspeed, accel);
             xSemaphoreGive(servoMutex);
-            vTaskDelay(pdMS_TO_TICKS(10)); //移動のための待機
+            vTaskDelay(pdMS_TO_TICKS(100)); //移動のための待機
             xSemaphoreTake(servoMutex, portMAX_DELAY);
           }else if(digit1 == 1){ //40の場合：その場で停止
             int next_pos = round_pog + speedup;  // 次の目標位置を計算
@@ -184,7 +184,7 @@ void loop(){
             }else{  //通常移動
               sts.WritePosEx(SERVO_ID, next_pos, sts_highspeed, accel);
               xSemaphoreGive(servoMutex);
-              vTaskDelay(pdMS_TO_TICKS(15)); //移動のための待機
+              vTaskDelay(pdMS_TO_TICKS(150)); //移動のための待機
               xSemaphoreTake(servoMutex, portMAX_DELAY);
             }
           }else if(digit0 == 1){  // grafhが1の時：次の位置へ
@@ -197,7 +197,7 @@ void loop(){
             }else{  //通常移動
               sts.WritePosEx(SERVO_ID, next_pos, sts_lowspeed, accel);
               xSemaphoreGive(servoMutex);
-              vTaskDelay(pdMS_TO_TICKS(10)); //移動のための待機
+              vTaskDelay(pdMS_TO_TICKS(100)); //移動のための待機
               xSemaphoreTake(servoMutex, portMAX_DELAY);
             }
           }else{}
