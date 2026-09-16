@@ -37,8 +37,9 @@ const int SERVO_ID = 1;          // 制御対象のサーボID
 const int sts_max = 3900;        // リミット位置
 const int sts_min = 0;           // 原点位置
 const int sts_lowspeed = 500;    // 通常回転速度(sts3215の仕様上の最高速度は約2400〜3000)
-const int sts_highspeed = 1000;   // 通常回転速度(sts3215の仕様上の最高速度は約2400〜3000)
-const int sts_speed_bk = 2500;   // 原点復帰時の高速回転速度
+const int sts_bkspeed = 500;     // 逆転の回転速度
+const int sts_highspeed = 1000;  // 通常回転速度(sts3215の仕様上の最高速度は約2400〜3000)
+const int sts_speed_RE = 2500;   // 原点復帰時の高速回転速度
 const uint8_t accel = 50;        // 加速度
 const uint8_t accel_bk = 100;    // 原点復帰時の加速度
 int round_pog = 0;               // 現在位置
@@ -126,14 +127,13 @@ void setup(){
   Serial.begin(115200);
   Serial1.begin(1000000, SERIAL_8N1, S_RXD, S_TXD);
   sts.pSerial = &Serial1;
-  interference_down = adjustment_pog00 * adjustment_pog01;  // 減衰値の総和を計算
   servoMutex = xSemaphoreCreateMutex();
   vTaskDelay(pdMS_TO_TICKS(100));
   twai_init();
   xTaskCreatePinnedToCore(twai_receive_task, "TWAI_RX_TASK", 4096, NULL, 10, &twai_rx_task_handle, 0);
   xTaskCreate(BGTask, "ServoReadTask", sts_max, NULL, 1, &Core0TaskHandle);
   if (xSemaphoreTake(servoMutex, pdMS_TO_TICKS(500)) == pdTRUE) {  //起動時初期位置（0）へ復帰させる
-    sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
+    sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
     xSemaphoreGive(servoMutex);
     vTaskDelay(pdMS_TO_TICKS(1500)); // 移動完了までしっかり待つ
   }
@@ -163,27 +163,26 @@ void loop(){
           }
           round_pog = read_val & 0x0FFF; 
           if(digit3 == 1){  // grafhResetが1の時：原点復帰
-            sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
-            downcounter = 0;
+            sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
             xSemaphoreGive(servoMutex);
             vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
             xSemaphoreTake(servoMutex, portMAX_DELAY);
           }
           if(digit2 == 1){  // grafhが1の時：次の位置へ
             int next_pos = round_pog - downround;  // 次の目標位置を計算
-            sts.WritePosEx(SERVO_ID, next_pos, sts_speed, accel);
+            sts.WritePosEx(SERVO_ID, next_pos, sts_bkspeed, accel);
             xSemaphoreGive(servoMutex);
             vTaskDelay(pdMS_TO_TICKS(10)); //移動のための待機
             xSemaphoreTake(servoMutex, portMAX_DELAY);
           }else if(digit1 == 1){ //40の場合：その場で停止
             int next_pos = round_pog + speedup;  // 次の目標位置を計算
             if(next_pos >= sts_max){  // 4095(1回転)を超える場合の処理
-              sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
+              sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
               xSemaphoreGive(servoMutex);
               vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
               xSemaphoreTake(servoMutex, portMAX_DELAY);
             }else{  //通常移動
-              sts.WritePosEx(SERVO_ID, next_pos, sts_speed, accel);
+              sts.WritePosEx(SERVO_ID, next_pos, sts_highspeed, accel);
               xSemaphoreGive(servoMutex);
               vTaskDelay(pdMS_TO_TICKS(15)); //移動のための待機
               xSemaphoreTake(servoMutex, portMAX_DELAY);
@@ -191,12 +190,12 @@ void loop(){
           }else if(digit0 == 1){  // grafhが1の時：次の位置へ
             int next_pos = round_pog + lowup;  // 次の目標位置を計算
             if(next_pos >= sts_max){  // 4095(1回転)を超える場合の処理
-              sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
+              sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
               xSemaphoreGive(servoMutex);
               vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
               xSemaphoreTake(servoMutex, portMAX_DELAY);
             }else{  //通常移動
-              sts.WritePosEx(SERVO_ID, next_pos, sts_speed, accel);
+              sts.WritePosEx(SERVO_ID, next_pos, sts_lowspeed, accel);
               xSemaphoreGive(servoMutex);
               vTaskDelay(pdMS_TO_TICKS(10)); //移動のための待機
               xSemaphoreTake(servoMutex, portMAX_DELAY);
