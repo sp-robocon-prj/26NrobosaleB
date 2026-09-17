@@ -147,7 +147,6 @@ void loop(){
   if (now - prev >= 20000) {  // 20ms周期で処理
     prev = now;
     if(xSemaphoreTake(servoMutex, pdMS_TO_TICKS(100)) == pdTRUE){
-      if(sts.ReadPos(SERVO_ID) != -1)  {// エラー値(FF等)の場合はスキップ
       
         if(reset == 1){  // 原点復帰
           sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
@@ -169,7 +168,6 @@ void loop(){
       
       xSemaphoreGive(servoMutex);
     }
-  }
 
   vTaskDelay(pdMS_TO_TICKS(1)); 
 }
