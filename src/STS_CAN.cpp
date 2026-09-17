@@ -52,9 +52,9 @@ int target_pos = 0;               // 現在位置
 //3900回転 / 10秒 = 390回転/秒
 //390回転/秒 * 20ms = 7.8回転 ≒ 8回転
 //------------------------------------------
-int Downround = 16;              // 下降LOW
-int Lowup = 16;                   // 上昇LOW
-int Speedup = 32;                // 上昇HIGH
+int Downround = 12;              // 下降LOW
+int Lowup = 6;                   // 上昇LOW
+int Speedup = 12;                // 上昇HIGH
 SMS_STS sts;
 TaskHandle_t Core0TaskHandle = NULL;
 int CAN_ID = 300;
@@ -66,21 +66,6 @@ SemaphoreHandle_t servoMutex = NULL;
 int64_t received_msg;
 int lowup = 0, highup = 0, down = 0, reset = 0;
 
-void BGTask(void *pvParameters){
-  for(;;){
-    if(xSemaphoreTake(servoMutex, pdMS_TO_TICKS(50)) == pdTRUE){
-      if(sts.FeedBack(SERVO_ID) != -1){
-
-      }else{
-        Serial.print("ID >> ");
-        Serial.print(SERVO_ID);
-        Serial.println("からのデータ受信に失敗しました。");
-      }
-      xSemaphoreGive(servoMutex);
-    }
-    vTaskDelay(pdMS_TO_TICKS(10));
-  }
-}
 
 // TWAI を初期化する関数
 bool twai_init(){
@@ -127,7 +112,7 @@ void twai_receive_task(void *arg){
 
 int64_t now = 0;
 int64_t prev = 0;
-
+int64_t resrt_time = 0; //1秒
 void setup(){
   Serial.begin(115200);
   Serial1.begin(1000000, SERIAL_8N1, S_RXD, S_TXD);
@@ -136,7 +121,6 @@ void setup(){
   vTaskDelay(pdMS_TO_TICKS(100));
   twai_init();
   xTaskCreatePinnedToCore(twai_receive_task, "TWAI_RX_TASK", 4096, NULL, 10, &twai_rx_task_handle, 0);
-  xTaskCreate(BGTask, "ServoReadTask", sts_max, NULL, 1, &Core0TaskHandle);
   if (xSemaphoreTake(servoMutex, pdMS_TO_TICKS(500)) == pdTRUE) {  //起動時初期位置（0）へ復帰させる
     sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
     xSemaphoreGive(servoMutex);
@@ -182,6 +166,7 @@ void loop(){
           sts.WritePosEx(SERVO_ID, target_pos, high_speed, accel);
         }
       }
+      
       xSemaphoreGive(servoMutex);
     }
   }
