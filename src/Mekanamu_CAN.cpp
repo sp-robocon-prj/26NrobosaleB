@@ -13,7 +13,6 @@
 // CANピン設定
 #define TWAI_TX_PIN GPIO_NUM_5
 #define TWAI_RX_PIN GPIO_NUM_4
-const int STBY = 21;  // 6
 
 // CAN_ID(0~2047の範囲で入力 IDは小さいほど優先度が高くなる)
 int CAN_ID = 300;  // 0x???(16進数)
@@ -179,8 +178,7 @@ void setup() {
     digitalWrite(MOTOR_PINS[i][1], LOW);
   }
 
-  pinMode(STBY, OUTPUT);    // CANレシーバーSTBY
-  digitalWrite(STBY, LOW);  // スリープ解除
+  
 
   // 時間の初期値を設定
   lastTime = esp_timer_get_time();
