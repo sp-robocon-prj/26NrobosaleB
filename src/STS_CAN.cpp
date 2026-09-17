@@ -52,9 +52,9 @@ int target_pos = 0;               // 現在位置
 //3900回転 / 10秒 = 390回転/秒
 //390回転/秒 * 20ms = 7.8回転 ≒ 8回転
 //------------------------------------------
-int Downround = 8;              // 下降LOW
-int Lowup = 8;                   // 上昇LOW
-int Speedup = 16;                // 上昇HIGH
+int Downround = 16;              // 下降LOW
+int Lowup = 16;                   // 上昇LOW
+int Speedup = 32;                // 上昇HIGH
 SMS_STS sts;
 TaskHandle_t Core0TaskHandle = NULL;
 int CAN_ID = 300;
