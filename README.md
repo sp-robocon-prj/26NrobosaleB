@@ -2,7 +2,7 @@
 
 26年高専ロボコンサレジオBチームプログラム
 
-PlatformIO を使用して開発・ビルドを行う。
+pioarduino IDE を使用して開発・ビルドを行う。
 
 ---
 
@@ -15,7 +15,8 @@ PlatformIO を使用して開発・ビルドを行う。
 
 ### 必要ツール
 - [VS Code](https://code.visualstudio.com/)
-- [PlatformIO IDE 拡張機能](https://marketplace.visualstudio.com/items?itemName=platformio.platformio-ide)
+- [pioarduino IDE 拡張機能](https://marketplace.visualstudio.com/items?itemName=pioarduino.pioarduino-ide)
+- [ESP Crash Decoder 拡張機能](https://marketplace.visualstudio.com/items?itemName=Jason2866.esp-decoder)
 
 ### ビルド方法
 1. VS Code 左側の PlatformIO アイコンをクリック。
