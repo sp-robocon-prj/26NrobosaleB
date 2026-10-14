@@ -129,8 +129,8 @@ void setup() {
   digitalWrite(PNLED_EM, LOW);
   SPI.begin(2, 8, 3, W5500_CS);  //PIN(SCK, MISO, MOSI, CS)
   Ethernet.init(W5500_CS);
-  Ethernet.begin(mac, localIP, gateway, subnet, dns1);
-  if (Ethernet.linkStatus() == LinkOFF) {
+  Ethernet.begin(mac, localIP, dns1, gateway, subnet);
+    if (Ethernet.linkStatus() == LinkOFF) {
     Serial.println("Cable disconnected");
     digitalWrite(PNLED_EM, HIGH);
     digitalWrite(PNLED_Est, LOW);

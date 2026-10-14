@@ -138,7 +138,7 @@ void setup() {
   SPI.begin(12, 13, 11, W5500_CS);  //PIN(SCK, MISO, MOSI, CS)
   SPI.setFrequency(20000000);       // 20MHz に設定 (配線長やノイズに応じて 14M〜40MHz 程度で調整)
   Ethernet.init(W5500_CS);
-  Ethernet.begin(mac, localIP, gateway, subnet, dns1);
+  Ethernet.begin(mac, localIP, dns1, gateway, subnet);
   Serial.print("IP : ");
   Serial.println(Ethernet.localIP());
   Udp.begin(localPort);
