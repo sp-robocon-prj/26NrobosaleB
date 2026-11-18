@@ -1,26 +1,26 @@
-/* 
-Our Father in heaven, 
-天におられるわたしたちの父よ、 
-hallowed be your name, 
-み名が聖とされますように。 
-your kingdom come, 
-み国が来ますように。 
-your will be done, 
-みこころが天に行われるとおり 
-on earth as in heaven. 
-地にも行われますように。 
-Give us today our daily bread. 
-わたしたちの日ごとの糧を、今日もお与えください。 
-Forgive us our sins 
-わたしたちの罪をおゆるしください。 
-as we forgive those who sin against us. 
-わたしたちも人をゆるします。 
-Lead us not into temptation 
-わたしたちを誘惑におちいらせず、 
-but deliver us from evil. 
-悪からお救いください。 
-Amen. 
-アーメン 
+/*
+Our Father in heaven,
+天におられるわたしたちの父よ、
+hallowed be your name,
+み名が聖とされますように。
+your kingdom come,
+み国が来ますように。
+your will be done,
+みこころが天に行われるとおり
+on earth as in heaven.
+地にも行われますように。
+Give us today our daily bread.
+わたしたちの日ごとの糧を、今日もお与えください。
+Forgive us our sins
+わたしたちの罪をおゆるしください。
+as we forgive those who sin against us.
+わたしたちも人をゆるします。
+Lead us not into temptation
+わたしたちを誘惑におちいらせず、
+but deliver us from evil.
+悪からお救いください。
+Amen.
+アーメン
 */
 
 //神頼み
@@ -101,11 +101,11 @@ void CAN_send() {
     */
     digitalWrite(PNLED_Snd, HIGH);
   } else {
-    
+
     //Serial.println("Message send failed");
     digitalWrite(PNLED_Snd, LOW);
     digitalWrite(PNLED_EM, HIGH);
-    
+
   }
 }
 

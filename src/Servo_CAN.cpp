@@ -1,9 +1,10 @@
 #include <Arduino.h>
 #include <ESP32Servo.h>
 int arm = 1500;
-int katapa_souten = 0;
+int belcon = 0;
 int data = 0;
-const int katapa_souten_pin = 8;
+const int belcon_pin = 8;
+const int belcon_pin2 = 10;
 Servo esc;
 //------------------------------------------------------
 //CAN通信関連設定
@@ -105,14 +106,15 @@ void setup() {
   esc.attach(7);
   esc.writeMicroseconds(1500);
   delay(1000);
-  pinMode(katapa_souten_pin, OUTPUT);
-  digitalWrite(katapa_souten_pin, LOW);
-  ledcAttach(katapa_souten_pin, Hz, 8);
+  pinMode(belcon_pin, OUTPUT);
+  pinMode(belcon_pin2, OUTPUT);
+  digitalWrite(belcon_pin2, LOW);
+  ledcAttach(belcon_pin, Hz, 8);
   pinMode(6, OUTPUT);
   digitalWrite(6, LOW);
   ledcAttach(6, Hz, 8);
   ledcWrite(6, 127);
-  
+
   //CAN通信設定
   if (!twai_init()) {
     Serial.println("TWAI init failed at setup");
@@ -151,11 +153,11 @@ void loop() {
   taskEXIT_CRITICAL(&can_data_mux);
   if (candata < 0) {
     arm = 1500;
-    katapa_souten = 0;
+    belcon = 0;
   } else if (candata % 10 == 1) {
     arm = candata / 10000000000LL % 10000;
-  } else if (candata % 10 == 2) {
-    katapa_souten = (candata / 10000000LL) % 1000;  //Servo4(カタパルト装填)は10^7の位置
+  } else if (candata % 10 == 3) {
+    belcon = (candata / 10LL) % 1000;
   }
 
 
@@ -165,7 +167,12 @@ void loop() {
   } else {
     esc.writeMicroseconds(data > 1500 ? 1510 : 1490);
   }
-
-  ledcWrite(katapa_souten_pin, katapa_souten);
+  if (belcon == 0) {
+    digitalWrite(belcon_pin2, LOW);
+    ledcWrite(belcon_pin, 0);
+  } else {
+    digitalWrite(belcon_pin2, HIGH);
+    ledcWrite(belcon_pin, belcon);
+  }
   vTaskDelay(pdMS_TO_TICKS(1));
 }

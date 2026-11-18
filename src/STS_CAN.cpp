@@ -1,28 +1,27 @@
-/* 
-Our Father in heaven, 
-天におられるわたしたちの父よ、 
-hallowed be your name, 
-み名が聖とされますように。 
-your kingdom come, 
-み国が来ますように。 
-your will be done, 
-みこころが天に行われるとおり 
-on earth as in heaven. 
-地にも行われますように. 
-Give us today our daily bread. 
-わたしたちの日ごとの糧を、今日もお与えください。 
-Forgive us our sins 
-わたしたちの罪をおゆるしください。 
-as we forgive those who sin against us. 
-わたしたちも人をゆるします。 
-Lead us not into temptation 
-わたしたちを誘惑におちいらせず、 
-but deliver us from evil. 
-悪からお救いください。 
-Amen. 
-アーメン 
+/*
+Our Father in heaven,
+天におられるわたしたちの父よ、
+hallowed be your name,
+み名が聖とされますように。
+your kingdom come,
+み国が来ますように。
+your will be done,
+みこころが天に行われるとおり
+on earth as in heaven.
+地にも行われますように.
+Give us today our daily bread.
+わたしたちの日ごとの糧を、今日もお与えください。
+Forgive us our sins
+わたしたちの罪をおゆるしください。
+as we forgive those who sin against us.
+わたしたちも人をゆるします。
+Lead us not into temptation
+わたしたちを誘惑におちいらせず、
+but deliver us from evil.
+悪からお救いください。
+Amen.
+アーメン
 */
-
 //神頼み
 
 #include <Arduino.h>
@@ -31,18 +30,31 @@ Amen.
 #define TWAI_RX_PIN GPIO_NUM_4
 #define TWAI_TX_PIN GPIO_NUM_5
 
+//CAN受信メッセージ格納部分(int64_t型)
+int64_t msg_CAN_recv;
+int64_t candata;
+static portMUX_TYPE can_data_mux = portMUX_INITIALIZER_UNLOCKED;
+
 const int S_RXD = 7;
 const int S_TXD = 6;
 const int SERVO_ID = 1;          // 制御対象のサーボID
-const int sts_max = 4096;        // リミット位置
+const int sts_max = 3900;        // リミット位置
 const int sts_min = 0;           // 原点位置
-const int sts_speed = 1000;      // 通常回転速度(sts3215の仕様上の最高速度は約2400〜3000)
-const int sts_speed_bk = 2500;   // 原点復帰時の高速回転速度
-const uint8_t accel = 50;        // 加速度
+const int low_speed = 500;         // 低速
+const int high_speed = 1000;      // 高速
+const uint8_t accel = 0;        // 加速度 微調整においてカスなため
 const uint8_t accel_bk = 100;    // 原点復帰時の加速度
-int round_pog = 0;               // 現在位置
-int target_vector = 100;         // 移動量
-unsigned long breaktime = 0;
+const int sts_speed_RE = 2500; // 原点復帰時の回転速度
+int target_pos = 0;               // 現在位置
+//20ms周期
+//------------------------------------------
+//10秒で3900回転する場合の計算式
+//3900回転 / 10秒 = 390回転/秒
+//390回転/秒 * 20ms = 7.8回転 ≒ 8回転
+//------------------------------------------
+int Downround = 12;              // 下降LOW
+int Lowup = 6;                   // 上昇LOW
+int Speedup = 12;                // 上昇HIGH
 SMS_STS sts;
 TaskHandle_t Core0TaskHandle = NULL;
 int CAN_ID = 300;
@@ -52,25 +64,8 @@ volatile bool is_msg_received = false;
 volatile int64_t shared_received_int = 0;
 SemaphoreHandle_t servoMutex = NULL;
 int64_t received_msg;
-int digit0 = 0, digit1 = 0, digit2 = 0;
-// 64bit変数をマルチコア間保護するためのスピンロック
-portMUX_TYPE msgMux = portMUX_INITIALIZER_UNLOCKED;
+int lowup = 0, highup = 0, down = 0, reset = 0;
 
-void BGTask(void *pvParameters){
-  for(;;){
-    if(xSemaphoreTake(servoMutex, pdMS_TO_TICKS(50)) == pdTRUE){
-      if(sts.FeedBack(SERVO_ID) != -1){
-
-      }else{
-        Serial.print("ID >> ");
-        Serial.print(SERVO_ID);
-        Serial.println("からのデータ受信に失敗しました。");
-      }
-      xSemaphoreGive(servoMutex);
-    }
-    vTaskDelay(pdMS_TO_TICKS(10));
-  }
-}
 
 // TWAI を初期化する関数
 bool twai_init(){
@@ -101,24 +96,23 @@ void twai_receive_task(void *arg){
       }
       continue;
     }
-    
+
     // 通常受信
     if(twai_receive(&rx_msg, pdMS_TO_TICKS(1000)) == ESP_OK){
-      for(int i = 0; i < rx_msg.data_length_code; i++){ }
-      Serial.println();
-      int64_t temp_msg = 0;
-      memcpy(&temp_msg, rx_msg.data, (rx_msg.data_length_code > 8) ? 8 : rx_msg.data_length_code);
-      // クリティカルセクションで64bit代入を保護
-      portENTER_CRITICAL(&msgMux);
-      shared_received_int = temp_msg;
-      is_msg_received = true;
-      portEXIT_CRITICAL(&msgMux);
+      portENTER_CRITICAL(&can_data_mux);
+      memcpy(&msg_CAN_recv, rx_msg.data, 8);
+      portEXIT_CRITICAL(&can_data_mux);
     }else{
-      vTaskDelay(pdMS_TO_TICKS(1)); // WDTリセット防止
+      portENTER_CRITICAL(&can_data_mux);
+      msg_CAN_recv = -1;
+      portEXIT_CRITICAL(&can_data_mux);
     }
   }
 }
 
+int64_t now = 0;
+int64_t prev = 0;
+int64_t resrt_time = 0; //1秒
 void setup(){
   Serial.begin(115200);
   Serial1.begin(1000000, SERIAL_8N1, S_RXD, S_TXD);
@@ -127,65 +121,53 @@ void setup(){
   vTaskDelay(pdMS_TO_TICKS(100));
   twai_init();
   xTaskCreatePinnedToCore(twai_receive_task, "TWAI_RX_TASK", 4096, NULL, 10, &twai_rx_task_handle, 0);
-  xTaskCreate(BGTask, "ServoReadTask", 4096, NULL, 1, &Core0TaskHandle);
   if (xSemaphoreTake(servoMutex, pdMS_TO_TICKS(500)) == pdTRUE) {  //起動時初期位置（0）へ復帰させる
-    sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
+    sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
     xSemaphoreGive(servoMutex);
     vTaskDelay(pdMS_TO_TICKS(1500)); // 移動完了までしっかり待つ
   }
 }
 
 void loop(){
-  bool msg_available = false;
-  int64_t current_msg = 0;
-  portENTER_CRITICAL(&msgMux);
-  if(is_msg_received){
-    is_msg_received = false;
-    current_msg = shared_received_int;
-    msg_available = true;
+  portENTER_CRITICAL(&can_data_mux);
+  candata = msg_CAN_recv;
+  portEXIT_CRITICAL(&can_data_mux);
+  if (candata < 0) {
+    lowup = 0;
+    highup = 0;
+    down = 0;
+    reset = 0;
+  }else if (candata % 10 == 4) {  // 1の位が4のデータのみ処理対象
+    lowup = (candata / 10) % 10;
+    highup = (candata / 100) % 10;
+    down = (candata / 1000) % 10;
+    reset = (candata / 10000) % 10;
   }
-  portEXIT_CRITICAL(&msgMux);
-  if(msg_available){
-    if (current_msg % 10 == 4) {  // 1の位が4のデータのみ処理対象
-      digit0 = current_msg % 10;
-      digit1 = (current_msg / 10) % 10;
-      digit2 = current_msg / 100;
-      if(xSemaphoreTake(servoMutex, pdMS_TO_TICKS(100)) == pdTRUE){
-        do{
-          int read_val = sts.ReadPos(SERVO_ID);
-          if(read_val == -1){  // エラー値(FF等)の場合はスキップ
-            break; 
-          }
-          round_pog = read_val & 0x0FFF; 
-          if(digit2 == 1){  // grafhResetが1の時：原点復帰
-            sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
-            xSemaphoreGive(servoMutex);
-            vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
-            xSemaphoreTake(servoMutex, portMAX_DELAY);
-          }
-          if(digit1 == 1){  // grafhが1の時：次の位置へ
-            int next_pos = round_pog + target_vector;  // 次の目標位置を計算
-            if(next_pos >= sts_max){  // 4095(1回転)を超える場合の処理
-              sts.WritePosEx(SERVO_ID, sts_min, sts_speed_bk, accel_bk);
-              xSemaphoreGive(servoMutex);
-              vTaskDelay(pdMS_TO_TICKS(1500)); //0に戻りきるまで待つ
-              xSemaphoreTake(servoMutex, portMAX_DELAY);
-            }else{  //通常移動
-              sts.WritePosEx(SERVO_ID, next_pos, sts_speed, accel);
-              xSemaphoreGive(servoMutex);
-              vTaskDelay(pdMS_TO_TICKS(240)); //移動のための待機
-              xSemaphoreTake(servoMutex, portMAX_DELAY);
-            }
-          }else if(digit1 == 0){ //40の場合：その場で停止
-            sts.WritePosEx(SERVO_ID, round_pog, 0, 0);
-            xSemaphoreGive(servoMutex);
-            vTaskDelay(pdMS_TO_TICKS(10));
-            xSemaphoreTake(servoMutex, portMAX_DELAY);
-          }else{ }
-        } while(0); 
-        xSemaphoreGive(servoMutex);
+  now = esp_timer_get_time();
+  if (now - prev >= 20000) {  // 20ms周期で処理
+    prev = now;
+    if(xSemaphoreTake(servoMutex, pdMS_TO_TICKS(100)) == pdTRUE){
+
+        if(reset == 1){  // 原点復帰
+          sts.WritePosEx(SERVO_ID, sts_min, sts_speed_RE, accel_bk);
+          target_pos = sts_min;
+        }else if(down == 1){  // 下降
+          target_pos -= Downround;
+          if(target_pos < sts_min) target_pos = sts_min;
+          sts.WritePosEx(SERVO_ID, target_pos, low_speed, accel);
+        }else if(lowup == 1){  // 上昇LOW
+          target_pos += Lowup;
+          if(target_pos > sts_max) target_pos = sts_max;
+          sts.WritePosEx(SERVO_ID, target_pos, low_speed, accel);
+        }else if(highup == 1){  // 上昇HIGH
+          target_pos += Speedup;
+          if(target_pos > sts_max) target_pos = sts_max;
+          sts.WritePosEx(SERVO_ID, target_pos, high_speed, accel);
+        }
       }
-    }else{ }
-  }
-  vTaskDelay(pdMS_TO_TICKS(1)); 
+
+      xSemaphoreGive(servoMutex);
+    }
+
+  vTaskDelay(pdMS_TO_TICKS(1));
 }

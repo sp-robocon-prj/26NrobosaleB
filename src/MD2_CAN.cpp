@@ -1,7 +1,7 @@
 #include <Arduino.h>
 
 int close0 = 127, close1;
-int rjor0 = 127, rjor1, katapa = 0, belcon = 0;
+int rjor0 = 127, rjor1, katapa = 0, katapa_souten = 0;
 const int limit_high_pin = 7, limit_low_pin = 21;
 
 //------------------------------------------------------
@@ -143,6 +143,7 @@ void setup() {
   pinMode(M1b, OUTPUT);
   pinMode(M2a, OUTPUT);
   pinMode(M2b, OUTPUT);
+  pinMode(M3a, OUTPUT);
   pinMode(M3b, OUTPUT);
   pinMode(M4a, OUTPUT);
   pinMode(M4b, OUTPUT);
@@ -151,14 +152,16 @@ void setup() {
 
   digitalWrite(M4b, HIGH);//サレンちゃんの目ん玉
   ledcAttach(M4a, 800, 8);
+  ledcAttach(M3a, 800, 8);
   ledcAttach(M3b, 800, 8);
   ledcAttach(M2a, 800, 8);
   ledcAttach(M1a, 800, 8);
   ledcAttach(M1b, 800, 8);
   ledcAttach(M2b, 800, 8);
-  
+
   ledcWrite(M1a, 0);
   ledcWrite(M2a, 0);
+  ledcWrite(M3a, 0);
   ledcWrite(M3b, 0);
   ledcWrite(M4a, 0);
   ledcWrite(M1b, 0);
@@ -192,12 +195,11 @@ void loop() {
     close0 = 127;
     rjor0 = 127;
     katapa = 0;
-    belcon = 0;
-  } else if (candata % 10 == 3) {
-    belcon = (candata / 10) % 1000;
+    katapa_souten = 0;
   } else if (candata % 10 == 2) {
     close0 = (candata / 10000LL) % 1000;
     rjor0 = (candata / 10) % 1000;
+    katapa_souten = (candata / 10000000LL) % 1000;
   } else if (candata % 10 == 1) {
     katapa = (candata / 100000000000000LL) % 1000;
   }
@@ -223,27 +225,29 @@ void loop() {
   if (rjor0 < 127) {
     rjor1 = map(rjor0, 0, 126, 255, 1);
     rjor1 = constrain(rjor1, 0, 254);
-    if(digitalRead(limit_low_pin) == HIGH){
+    /*if(digitalRead(limit_low_pin) == HIGH){
       rjor1 = 0;
-    }
+    }*/
     ledcWrite(M2a, 0);
     ledcWrite(M2b, rjor1);
   } else if (127 < rjor0) {
     rjor1 = map(rjor0, 128, 255, 1, 255);
     rjor1 = constrain(rjor1, 1, 254);
-    if(digitalRead(limit_high_pin) == HIGH){
+    /*if(digitalRead(limit_high_pin) == HIGH){
       rjor1 = 0;
-    }
+    }*/
     ledcWrite(M2b, 0);
     ledcWrite(M2a, rjor1);
   } else {
     ledcWrite(M2a, 0);
     ledcWrite(M2b, 0);
   }
-  // ベルコン
-  if (belcon > 0) {
-    ledcWrite(M3b, belcon);
+  // カタパルト装填（M3a出力に反転）
+  if (katapa_souten > 0) {
+    ledcWrite(M3a, katapa_souten);
+    ledcWrite(M3b, 0);
   } else {
+    ledcWrite(M3a, 0);
     ledcWrite(M3b, 0);
   }
 
@@ -254,7 +258,7 @@ void loop() {
     ledcWrite(M4a, 0);
   }
 
-  
+
   vTaskDelay(pdMS_TO_TICKS(1));
 
 

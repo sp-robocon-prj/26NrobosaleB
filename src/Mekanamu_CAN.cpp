@@ -178,7 +178,7 @@ void setup() {
     digitalWrite(MOTOR_PINS[i][1], LOW);
   }
 
-  
+
 
   // 時間の初期値を設定
   lastTime = esp_timer_get_time();

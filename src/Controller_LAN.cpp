@@ -1,26 +1,26 @@
-/* 
-Our Father in heaven, 
-天におられるわたしたちの父よ、 
-hallowed be your name, 
-み名が聖とされますように。 
-your kingdom come, 
-み国が来ますように。 
-your will be done, 
-みこころが天に行われるとおり 
-on earth as in heaven. 
-地にも行われますように。 
-Give us today our daily bread. 
-わたしたちの日ごとの糧を、今日もお与えください。 
-Forgive us our sins 
-わたしたちの罪をおゆるしください。 
-as we forgive those who sin against us. 
-わたしたちも人をゆるします。 
-Lead us not into temptation 
-わたしたちを誘惑におちいらせず、 
-but deliver us from evil. 
-悪からお救いください。 
-Amen. 
-アーメン 
+/*
+Our Father in heaven,
+天におられるわたしたちの父よ、
+hallowed be your name,
+み名が聖とされますように。
+your kingdom come,
+み国が来ますように。
+your will be done,
+みこころが天に行われるとおり
+on earth as in heaven.
+地にも行われますように。
+Give us today our daily bread.
+わたしたちの日ごとの糧を、今日もお与えください。
+Forgive us our sins
+わたしたちの罪をおゆるしください。
+as we forgive those who sin against us.
+わたしたちも人をゆるします。
+Lead us not into temptation
+わたしたちを誘惑におちいらせず、
+but deliver us from evil.
+悪からお救いください。
+Amen.
+アーメン
 */
 
 //神頼み
@@ -53,6 +53,10 @@ void Pa_Grafh(void);
 void Pa_GrafhReset(void);
 void Uproller(void);
 void Downroller(void);
+void Pa_Grafh_speedup(void);
+void Pa_Grafh_down(void);
+void Pa_GrafhReset(void);
+
 //変数
 int64_t data = 0;
 int c = 1;
@@ -67,20 +71,26 @@ int souten_stableLevel = HIGH;       //30ms安定確定済みのレベル
 unsigned long souten_changeTime = 0; //レベルが最後に変化した時刻
 volatile int solenoid = 0;
 volatile int joysti_min = 0, joysti_max = 255;
-int grafhReset = 0,belcon = 0;
-int grafh = 0;
+volatile int grafh_speedup = 0, grafh_down = 0, grafhReset = 0;
+int grafh_speedupLevel = HIGH, grafh_downLevel = HIGH;
+unsigned long grafh_speedup_SWtime = 0, grafh_down_SWtime = 0;
+volatile int belcon = 0;
 
 //ピン番号
 const int gain_pin = SW_A, gain_LED = LED_A;                       //ゲイン調整 SW_A
 const int arm_o_pin = SW_B, arm_o_LED = LED_B;                     //吉成アームo
 const int arm_c_pin = SW_D, arm_c_LED = LED_D;                     //吉成アームc
-const int catapult_pin = SW_C, catapult_LED = LED_C;               //カタパルト（エアーシリンダー）
+//const int catapult_pin = SW_C, catapult_LED = LED_C;               //カタパルト（エアーシリンダー）
 const int storage_pin = SW_E, storage_LED = LED_E;                 //ロジャー格納
 const int katapa_souten_pin = SW_F, katapa_souten_LED = LED_F;     //カタパルト装填 SW_F
-const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;
-const int Pa_GrafhReset_pin = SW_G, Pa_GrafhReset_LED = LED_G;               //パンタグラフ
+//const int Pa_Grafh_pin = SW_J, Pa_Grafh_LED = LED_J;
+//const int Pa_GrafhReset_pin = SW_G, Pa_GrafhReset_LED = LED_G;               //パンタグラフ
+const int Pa_Grafh_speedup_pin = SW_G, Pa_Grafh_speedup_LED = LED_G;
+const int Pa_Grafh_down_pin = SW_J, Pa_Grafh_down_LED = LED_J;
+const int Pa_GrafhReset_pin = SW_L, Pa_GrafhReset_LED = LED_L;               //パンタグラフ
+
 const int x_joysti = 5, y_joysti = 6, r_joysti = 1, k_joysti = 2;  //ジョイスティック
-const int Belcon_pin = SW_L, Belcon_LED = LED_L;                   //ベルトコンベア
+const int Belcon_pin = SW_C, Belcon_LED = LED_C;                   //ベルトコンベア
 const int roller_pin = SW_H, roller_LED = LED_H;                   //ローラー
 const int Uproller_pin = SW_K, Uproller_LED = LED_K;             //アップローラー
 const int Downroller_pin = SW_I, Downroller_LED = LED_I;         //ダウンローラー
@@ -120,6 +130,9 @@ unsigned long debounceDelay = 200000;      // チャタリング防止時間（�
 unsigned long debounceDelay1 = 2000000;    // チャタリング防止時間（μs）
 unsigned long debounceDelay2 = 100000;    // チャタリング防止時間（μs）
 unsigned long katapaDebounce = 30000;      // カタパルト装填(SW_F)専用チャタリング防止時間（μs）※連打対応のため30ms
+unsigned int grafhmillis = 50000;          // パンタグラフデバウンス時間50msをマイクロ秒（μs）で定義
+unsigned int ChangeREmillis = 1000000;     // パンタグラフ自動OFFにする時間1秒をマイクロ秒（μs）で定義
+volatile bool grafhReset_timer_active = false; // パンタグラフリセットタイマー作動フラグ
 //LED出力
 volatile int32_t LEDdata = 0;
 void LEDOUT(byte dataPin, byte clockPin, byte nbits, uint32_t val) {
@@ -150,14 +163,17 @@ void setup() {
   pinMode(gain_pin, INPUT_PULLUP);
   pinMode(arm_o_pin, INPUT_PULLUP);
   pinMode(arm_c_pin, INPUT_PULLUP);
-  pinMode(catapult_pin, INPUT_PULLUP);
+  //pinMode(catapult_pin, INPUT_PULLUP);
   pinMode(storage_pin, INPUT_PULLUP);
   pinMode(katapa_souten_pin, INPUT_PULLUP);
   pinMode(Belcon_pin, INPUT_PULLUP);
   pinMode(roller_pin, INPUT_PULLUP);
   pinMode(Uproller_pin, INPUT_PULLUP);
   pinMode(Downroller_pin, INPUT_PULLUP);
-  pinMode(Pa_Grafh_pin, INPUT_PULLUP);
+  //pinMode(Pa_Grafh_pin, INPUT_PULLUP);
+  //pinMode(Pa_GrafhReset_pin, INPUT_PULLUP);
+  pinMode(Pa_Grafh_speedup_pin, INPUT_PULLUP);
+  pinMode(Pa_Grafh_down_pin, INPUT_PULLUP);
   pinMode(Pa_GrafhReset_pin, INPUT_PULLUP);
   y = analogRead(y_joysti);  //足回り前後指示値
   x = analogRead(x_joysti);  //足回り左右指示値
@@ -175,10 +191,13 @@ void setup() {
   attachInterrupt(gain_pin, Gain, FALLING);
   attachInterrupt(arm_o_pin, Arm_o, FALLING);
   attachInterrupt(arm_c_pin, Arm_c, FALLING);
-  attachInterrupt(catapult_pin, Catapult, FALLING);
+  //attachInterrupt(catapult_pin, Catapult, FALLING);
   attachInterrupt(storage_pin, Storage, FALLING);
   //カタパルト装填(SW_F)はノイズ対策のため割り込みを使わずループ内でポーリングする
-  attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
+  //attachInterrupt(Pa_Grafh_pin, Pa_Grafh, FALLING);
+  //attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
+  //attachInterrupt(Pa_Grafh_speedup_pin, Pa_Grafh_speedup, FALLING); // ポーリング式のため割り込み不要
+  //attachInterrupt(Pa_Grafh_down_pin, Pa_Grafh_down, FALLING);       // ポーリング式のため割り込み不要
   attachInterrupt(Pa_GrafhReset_pin, Pa_GrafhReset, FALLING);
   attachInterrupt(Belcon_pin, Belcon, FALLING);
   attachInterrupt(roller_pin, Roller, FALLING);
@@ -195,8 +214,10 @@ void loop() {
   }
 
   Katapa_souten_poll();  //カタパルト装填(SW_F)の状態更新(ポーリング)
+  Pa_Grafh_speedup();
+  Pa_Grafh_down();
 
-  
+
   //  左スティック左右 BLDC_x
   int x = analogRead(x_joysti);  //足回り前後指示値
   if (x <= x_min) {              //yが1961未満のとき
@@ -242,7 +263,7 @@ void loop() {
     BLDC_k = map(k, k_max, 3000, 128, 178);
     BLDC_k = constrain(BLDC_k, 128, 255);
   } else {
-    BLDC_k = 127;    
+    BLDC_k = 127;
   }
 
   //  ロジャー格納　自動停止
@@ -250,6 +271,13 @@ void loop() {
     storage = (storage == 1) ? 2 : 0;
     Servo2 = 127;
     bitClear(LEDdata, storage_LED);
+  }
+
+    //パンタグラフリセットボタン自動OFF
+  if (grafhReset_timer_active && (esp_timer_get_time() - now_time12) > ChangeREmillis) {
+    grafhReset = 0;
+    bitClear(LEDdata, Pa_GrafhReset_LED);
+    grafhReset_timer_active = false;
   }
 
   //  WIFI(UDP)送信メッセージ生成(19桁)
@@ -261,16 +289,19 @@ void loop() {
   } else if (c == 3) {
     data = c + Servo3 * 10;
   } else if (c == 4) {
-    data = c + grafh * 10 + grafhReset * 100;
+    data = c +  0* 10 + grafh_speedup * 100 + grafh_down * 1000 + grafhReset * 10000;
   }
-  if((esp_timer_get_time() - now_time14 ) > 1000000) {
+  // 旧タイマー処理（grafhResetの自動OFFは上でChangeREmillisにより処理済み、now_time13はDownroller用のためコメントアウト）
+  /*
+  if((esp_timer_get_time() - now_time13) > 1000000) {
     grafh = 0;
     bitClear(LEDdata, Pa_Grafh_LED);
   }
-  if((esp_timer_get_time() - now_time15 ) > 1000000) {
+  if((esp_timer_get_time() - now_time14 ) > 1000000) {
     grafhReset = 0;
     bitClear(LEDdata, Pa_GrafhReset_LED);
   }
+  */
   Udp.beginPacket(robotIP, robotPort);
   //Serial.print("\nbeginPacket.");
   Udp.write((uint8_t*)&data, 8);
@@ -348,6 +379,7 @@ void IRAM_ATTR Arm_c(void) {  //吉成アームclose
   }
 }
 
+/*
 void IRAM_ATTR Catapult(void) {                                                    //カタパルト（エアーシリンダー）
   if (catapult_air == 0 and (esp_timer_get_time() - now_time3) > debounceDelay) {  //ON SW_C
     catapult_air = 1;
@@ -361,6 +393,7 @@ void IRAM_ATTR Catapult(void) {                                                 
     solenoid = 0;
   }
 }
+*/
 
 void IRAM_ATTR Storage(void) {  //空転機構
   if (storage == 0 and (esp_timer_get_time() - now_time4) > debounceDelay) {
@@ -376,6 +409,7 @@ void IRAM_ATTR Storage(void) {  //空転機構
     now_time4 = esp_timer_get_time();
   }
 }
+/*
 void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
   if (grafh == 0 and (esp_timer_get_time() - now_time13) > debounceDelay) {
     grafh = 1;
@@ -383,11 +417,51 @@ void IRAM_ATTR Pa_Grafh(void) {  //パンタグラフ
     now_time13 = esp_timer_get_time();
   }
 }
+*/
+void Pa_Grafh_speedup(void) {  //パンタグラフ速上昇
+  int level01 = digitalRead(Pa_Grafh_speedup_pin);
+  unsigned long now_us01 = esp_timer_get_time();
+  if (level01 != grafh_speedupLevel && (now_us01 - grafh_speedup_SWtime) > grafhmillis) {
+    grafh_speedup_SWtime = now_us01;  //レベルが変化してから50ms経過したので確定
+    grafh_speedupLevel = level01;             //50ms安定したので確定
+    if (level01 == LOW) {                     //押している(装填)
+      grafh_speedup = 1;
+      bitSet(LEDdata, Pa_Grafh_speedup_LED);
+    } else {                                //離した(解除)
+      grafh_speedup = 0;
+      bitClear(LEDdata, Pa_Grafh_speedup_LED);
+    }
+  }
+}
+
+void Pa_Grafh_down(void) {  //パンタグラフ小下降
+  int level02 = digitalRead(Pa_Grafh_down_pin);
+  unsigned long now_us02 = esp_timer_get_time();
+  if (level02 != grafh_downLevel && (now_us02 - grafh_down_SWtime) > grafhmillis) {
+    grafh_down_SWtime = now_us02;  //レベルが変化してから50ms経過したので確定
+    grafh_downLevel = level02;             //50ms安定したので確定
+    if (level02 == LOW) {                     //押している(装填)
+      grafh_down = 1;
+      bitSet(LEDdata, Pa_Grafh_down_LED);
+    } else {                                //離した(解除)
+      grafh_down = 0;
+      bitClear(LEDdata, Pa_Grafh_down_LED);
+    }
+  }
+}
+
 void IRAM_ATTR Pa_GrafhReset(void) {  //パンタグラフリセット
-  if (grafhReset == 0 and (esp_timer_get_time() - now_time14) > debounceDelay) {
+  if (grafhReset == 0 and (esp_timer_get_time() - now_time9) > debounceDelay) {
     grafhReset = 1;
     bitSet(LEDdata, Pa_GrafhReset_LED);
-    now_time14 = esp_timer_get_time();
+    grafhReset_timer_active = true;
+    now_time9 = esp_timer_get_time();
+    now_time12 = esp_timer_get_time();
+  } else if (grafhReset == 1 and (esp_timer_get_time() - now_time9) > debounceDelay) {
+    grafhReset = 0;
+    bitClear(LEDdata, Pa_GrafhReset_LED);
+    now_time9 = esp_timer_get_time();
+    now_time12 = esp_timer_get_time();
   }
 }
 void Katapa_souten_poll(void) {                                                     //カタパルト装填 SW_F(ポーリング式)
@@ -417,7 +491,7 @@ void Katapa_souten_poll(void) {                                                 
 void IRAM_ATTR Belcon(void) {  //ベルコン
   if (belcon == 0 and (esp_timer_get_time() - now_time8) > debounceDelay) {
     belcon = 1;
-    Servo3 = 45;
+    Servo3 = 210;
     bitSet(LEDdata, Belcon_LED);
     now_time8 = esp_timer_get_time();
   } else if (belcon == 1 and (esp_timer_get_time() - now_time8) > debounceDelay) {

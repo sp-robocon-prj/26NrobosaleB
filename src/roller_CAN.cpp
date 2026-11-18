@@ -148,7 +148,7 @@ void loop() {
   twai_message_t tx_msg; //CANで送るメッセージを格納してる変数(String関数:文字列)
   tx_msg.identifier = CAN_ID; //ID指定(IDは数字が小さいほど優先度が高い)
   tx_msg.extd = 0;
-  tx_msg.flags = TWAI_MSG_FLAG_NONE; 
+  tx_msg.flags = TWAI_MSG_FLAG_NONE;
   tx_msg.rtr = 0;
   tx_msg.data_length_code = 7; //7文字送信
   const char *msg1 = "outlook";
